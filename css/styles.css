@@ -1097,58 +1097,6 @@ dialog.fallback-open {
 .selected-ingredients[hidden] {
   display: none;
 }
-.ing-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid #e3f0f3;
-  border-radius: 10px;
-  background: #f6fbfc;
-}
-.ing-main {
-  flex: 1;
-  min-width: 0;
-}
-.ing-main strong {
-  display: block;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.ing-main small {
-  color: #8a9aa0;
-  font-size: 10px;
-}
-.meal-dialog .ing-grams {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: #8a9aa0;
-  font-size: 11px;
-}
-.meal-dialog .ing-grams input {
-  width: 68px;
-  height: 32px;
-  padding: 0 6px;
-  text-align: center;
-}
-.ing-cal {
-  min-width: 56px;
-  font-size: 11px;
-  text-align: left;
-  white-space: nowrap;
-}
-.ing-remove {
-  padding: 4px;
-  border: 0;
-  background: transparent;
-  color: #b1bbb3;
-  font-size: 18px;
-  cursor: pointer;
-}
-.ing-remove:hover {
-  color: #d86f68;
-}
 .add-ingredient {
   width: 100%;
   padding: 10px;
@@ -2237,6 +2185,587 @@ dialog.fallback-open {
     width: 100%;
   }
   .save-status {
+    display: none;
+  }
+}
+
+/* ==========================================================
+   المكونات: المعيار ووحدات القياس
+   ========================================================== */
+/* صف المكوّن داخل الوجبة: اسم ← كمية بأزرار ووحدات ← المكافئ والسعرات */
+.ing-row {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e3f0f3;
+  border-radius: 12px;
+  background: #f6fbfc;
+}
+.ing-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ing-main {
+  min-width: 0;
+}
+.ing-main strong {
+  display: block;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ing-main small {
+  color: #8a9aa0;
+  font-size: 10px;
+}
+.ing-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.meal-dialog .ing-grams {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.meal-dialog .ing-grams input {
+  width: 78px;
+  height: 36px;
+  padding: 0 6px;
+  text-align: center;
+}
+.ing-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #8a9aa0;
+  font-size: 11px;
+}
+.ing-cal {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ing-remove {
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: #b1bbb3;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ing-remove:hover {
+  color: #d86f68;
+}
+
+/* أزرار اختيار وحدة القياس */
+.unit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.unit-chips[hidden] {
+  display: none;
+}
+.unit-chip {
+  padding: 6px 12px;
+  border: 1px solid #d6ebf1;
+  border-radius: 20px;
+  background: #fff;
+  color: #667a82;
+  font-size: 11px;
+  cursor: pointer;
+  transition: .2s;
+}
+.unit-chip:hover {
+  border-color: var(--brand);
+  color: var(--brand-ink);
+}
+.unit-chip[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+  box-shadow: 0 3px 9px #48cae433;
+}
+
+/* نموذج المكوّن */
+.ing-form {
+  display: grid;
+  gap: 12px;
+}
+.std-box {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #d6ebf1;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f3fbfd, #fbfeff);
+}
+.std-head strong {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 13px;
+}
+.std-head small {
+  color: #8a9aa0;
+  font-size: 11px;
+  line-height: 1.8;
+}
+.std-qty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.qty-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.meal-dialog .qty-stepper input {
+  width: 84px;
+  height: 38px;
+  padding: 0 6px;
+  text-align: center;
+}
+.std-label {
+  color: #667a82;
+  font-size: 12px;
+}
+.ing-preview {
+  margin: 0;
+  color: #8a9aa0;
+  font-size: 11px;
+  line-height: 1.8;
+}
+.ing-advanced {
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.ing-advanced summary {
+  padding: 10px 0;
+  color: #667a82;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ing-advanced[open] {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+.ing-advanced[open] summary {
+  padding-bottom: 2px;
+}
+.units-editor {
+  display: grid;
+  gap: 8px;
+}
+.units-editor[hidden],
+.add-unit[hidden] {
+  display: none;
+}
+.unit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #667a82;
+  font-size: 12px;
+}
+.unit-row .unit-name {
+  flex: 1;
+}
+.meal-dialog .unit-row input {
+  width: 84px;
+  height: 34px;
+  padding: 0 8px;
+  text-align: center;
+}
+.meal-dialog select {
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  outline: none;
+  background: #fff;
+  color: var(--ink);
+  font-size: 12px;
+}
+.meal-dialog select:focus {
+  border-color: #48cae4;
+  box-shadow: 0 0 0 3px #48cae433;
+}
+
+/* ==========================================================
+   التقويم
+   ========================================================== */
+.calendar {
+  display: grid;
+  gap: 10px;
+}
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cal-title {
+  font-size: 15px;
+}
+.cal-nav {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+  color: var(--brand-ink);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: .2s;
+}
+.cal-nav:hover:not(:disabled) {
+  border-color: var(--brand);
+  background: #eaf8fc;
+}
+.cal-nav:disabled {
+  opacity: .35;
+  cursor: default;
+}
+.cal-weekdays,
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.cal-weekdays span {
+  padding: 4px 0;
+  color: #9aa39c;
+  font-size: 10px;
+  text-align: center;
+}
+.cal-day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: #f6fafb;
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+  transition: .15s;
+}
+.cal-day:hover:not(:disabled) {
+  border-color: var(--brand);
+  background: #eaf8fc;
+}
+.cal-day.is-today {
+  border-color: #48cae4;
+  color: var(--brand-ink);
+  font-weight: 700;
+}
+.cal-day.is-selected {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: 0 5px 13px #48cae433;
+  color: var(--on-brand);
+  font-weight: 700;
+}
+.cal-day:disabled {
+  background: transparent;
+  color: #c4cdd0;
+  cursor: default;
+}
+.cal-day:focus-visible,
+.cal-nav:focus-visible {
+  outline: 2px solid #48cae4;
+  outline-offset: 2px;
+}
+.cal-dots {
+  position: absolute;
+  bottom: 5px;
+  display: flex;
+  gap: 3px;
+}
+.cal-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+.cal-dot.meal {
+  background: #e8863a;
+}
+.cal-dot.water {
+  background: #48cae4;
+}
+.cal-day.is-selected .cal-dot.water {
+  background: #0077b6;
+}
+.cal-legend {
+  display: flex;
+  gap: 16px;
+  margin: 14px 0 0;
+  color: #8a9aa0;
+  font-size: 11px;
+}
+.cal-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.calendar.compact {
+  gap: 8px;
+}
+.calendar.compact .cal-day {
+  font-size: 12px;
+  border-radius: 10px;
+}
+.calendar.compact .cal-grid,
+.calendar.compact .cal-weekdays {
+  gap: 4px;
+}
+
+/* تقويم نافذة السجلات السابقة */
+.log-calendar-box {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #d6ebf1;
+  border-radius: 14px;
+  background: #f8fcfd;
+}
+.log-calendar-box[hidden] {
+  display: none;
+}
+.log-calendar-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #667a82;
+  font-size: 12px;
+}
+.log-calendar-foot .text-button {
+  font-size: 12px;
+}
+
+/* ==========================================================
+   صفحة السجلات: تقويم + تفاصيل اليوم
+   ========================================================== */
+.hist-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  align-items: start;
+  gap: 18px;
+}
+.hist-card {
+  padding: 24px;
+}
+.hist-card .section-heading {
+  justify-content: flex-start;
+  gap: 13px;
+  margin-bottom: 16px;
+}
+.day-chip {
+  margin-inline-start: auto;
+  padding: 4px 12px;
+  border-radius: 20px;
+  background: #eaf8fc;
+  color: var(--brand-ink);
+  font-size: 11px;
+}
+.day-chip[hidden] {
+  display: none;
+}
+.day-summary {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #d6ebf1;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #eaf8fc, #f7fcfe);
+}
+.day-cal-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.day-cal-top b {
+  color: var(--brand-ink);
+  font-size: 32px;
+  line-height: 1.2;
+}
+.day-cal-top span {
+  color: #7d8980;
+  font-size: 13px;
+}
+.day-cal-top small {
+  margin-inline-start: auto;
+  color: #8a9aa0;
+  font-size: 12px;
+}
+#day-cal-bar {
+  background: linear-gradient(90deg, #7fb6c0, #eaa05e);
+}
+#day-cal-bar.over {
+  background: #c0392b;
+}
+.day-macros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.day-macros .chip {
+  padding: 5px 12px;
+  font-size: 12px;
+}
+
+.day-water {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+}
+.day-water-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.day-water-head strong {
+  display: block;
+  font-size: 14px;
+}
+.day-water-head small {
+  color: #8a9aa0;
+  font-size: 11px;
+}
+.day-water-icon {
+  background: #eaf8fc;
+}
+.day-water-field {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.day-water-field .pf-input {
+  width: 104px;
+  height: 34px;
+  padding-inline-end: 30px;
+  font-weight: 600;
+}
+.day-water-field em {
+  position: absolute;
+  inset-inline-end: 10px;
+  color: #9aa39c;
+  font-size: 11px;
+  font-style: normal;
+  pointer-events: none;
+}
+
+.day-meals-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 20px 0 4px;
+}
+.day-meals-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.hist-card .meal-list {
+  margin-top: 6px;
+}
+.hist-card .meal-list:empty {
+  display: none;
+}
+.hist-card .empty-state[hidden] {
+  display: none;
+}
+.hist-card .empty-state {
+  margin-top: 10px;
+}
+
+@media(max-width:900px) {
+  .hist-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media(max-width:620px) {
+  .hist-card {
+    padding: 18px;
+  }
+  .day-cal-top b {
+    font-size: 28px;
+  }
+  .day-water .water-row {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .day-water .water-track {
+    flex: 1 1 100%;
+    order: 5;
+  }
+  .day-water-field {
+    flex: 1;
+  }
+  .day-water-field .pf-input {
+    width: 100%;
+  }
+}
+
+/* ==========================================================
+   الهيدر: ثابت أعلى الصفحة + زر السجلات
+   ========================================================== */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+html {
+  scroll-padding-top: 90px;
+}
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.header-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  text-decoration: none;
+}
+.header-history[aria-current="page"] {
+  background: #d6f1f8;
+  box-shadow: inset 0 0 0 1px #90e0ef;
+}
+@media(max-width:620px) {
+  /* الجوال: الزر أيقونة فقط، ورابط السجلات في القائمة يختفي لأن الزر بديله */
+  .header-history .label {
+    display: none;
+  }
+  .header-history {
+    padding: 9px 10px;
+  }
+  .nav-link[href="history.html"] {
     display: none;
   }
 }

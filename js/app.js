@@ -393,6 +393,15 @@
       });
     }
 
+    // كل سجلات الماء (لعلامات التقويم في صفحة السجلات)
+    function getAllWater() {
+      return transact(STORE_WATER, 'readonly', (tx, setResult) => {
+        tx.objectStore(STORE_WATER).getAll().onsuccess = (event) => {
+          setResult(event.target.result || []);
+        };
+      });
+    }
+
     function saveWater(date, ml) {
       return transact(STORE_WATER, 'readwrite', (tx) => {
         tx.objectStore(STORE_WATER).put({ date, ml, updatedAt: Date.now() });
@@ -472,6 +481,7 @@
       saveLogEntry,
       deleteLogEntry,
       getWater,
+      getAllWater,
       saveWater,
       migrateFromLocalStorage
     };
@@ -643,6 +653,94 @@
   const SPROUT_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21v-8"/><path d="M12 13c0-4-3-6.5-7-6.5 0 4 2.5 6.5 7 6.5z"/><path d="M12 11c0-3.5 2.6-6 7-6 0 3.8-2.6 6-7 6z"/></svg>';
 
   // تاريخ اليوم بالتوقيت المحلي: YYYY-MM-DD
+  /* ==========================================================
+     وحدات القياس للمكونات
+     - القيم الغذائية تُخزَّن داخليًا لكل ١٠٠ غ (المرجع الذي تُحسب منه كل الوجبات)
+     - لكل مكوّن «معيار»: كمية + وحدة (مثل ١ حبة) والقيم الغذائية لها
+     - ولكل وحدة وزنها بالجرام (ملعقة كبيرة = ١٤ غ مثلًا) وتختلف حسب نوع المكوّن
+     ========================================================== */
+  const MEASURES = {
+    g:     { name: 'جرام',        short: 'غ',        step: 10 },
+    ml:    { name: 'مل',          short: 'مل',       step: 10 },
+    piece: { name: 'حبة',         short: 'حبة',      step: 1 },
+    slice: { name: 'شريحة',       short: 'شريحة',    step: 1 },
+    tsp:   { name: 'ملعقة صغيرة', short: 'ملعقة ص',  step: 0.5 },
+    tbsp:  { name: 'ملعقة كبيرة', short: 'ملعقة ك',  step: 0.5 },
+    cup:   { name: 'كوب',         short: 'كوب',      step: 0.25 }
+  };
+
+  // وزن الوحدة بالجرام عند إضافتها يدويًا (قابل للتعديل)
+  const DEFAULT_UNIT_GRAMS = { ml: 1, piece: 50, slice: 30, tsp: 5, tbsp: 15, cup: 200 };
+
+  // أنواع المكونات: تحدد الوحدات المتاحة ووزنها التقريبي، والمعيار الافتراضي
+  const INGREDIENT_TYPES = {
+    general: { name: 'عام',                       units: {},                                    std: { unit: 'g',     amount: 100 } },
+    egg:     { name: 'بيض ومعدودات',              units: { piece: 50 },                         std: { unit: 'piece', amount: 1 } },
+    fruit:   { name: 'فواكه وخضار',               units: { piece: 120, cup: 150 },              std: { unit: 'piece', amount: 1 } },
+    grain:   { name: 'أرز وشوفان ودقيق',          units: { cup: 185, tbsp: 15, tsp: 5 },        std: { unit: 'g',     amount: 100 } },
+    bread:   { name: 'خبز',                       units: { slice: 30, piece: 60 },              std: { unit: 'slice', amount: 1 } },
+    meat:    { name: 'لحوم ودواجن وأسماك',        units: { piece: 100 },                        std: { unit: 'g',     amount: 100 } },
+    liquid:  { name: 'سوائل (حليب، عصير)',        units: { ml: 1, cup: 240, tbsp: 15, tsp: 5 }, std: { unit: 'ml',    amount: 100 } },
+    oil:     { name: 'زيوت وسمن',                 units: { tbsp: 14, tsp: 5, ml: 0.92 },        std: { unit: 'tbsp',  amount: 1 } },
+    nuts:    { name: 'مكسرات وبذور',              units: { tbsp: 10, cup: 140 },                std: { unit: 'g',     amount: 30 } },
+    spread:  { name: 'عسل ومربى وطحينة',          units: { tbsp: 20, tsp: 7 },                  std: { unit: 'tbsp',  amount: 1 } }
+  };
+
+  const round2 = (value) => Math.round(value * 100) / 100;
+
+  // وزن الوحدة الواحدة بالجرام (الجرام = ١ دائمًا)
+  const gramsPerUnit = (units, unit) => (unit === 'g' ? 1 : Number(units?.[unit]) || 0);
+
+  // الوحدات المتاحة لمكوّن: الجرام + ما عُرّف له وزنه (بترتيب ثابت)
+  const availableUnits = (units) =>
+    Object.keys(MEASURES).filter((key) => key === 'g' || Number(units?.[key]) > 0);
+
+  // المعيار المحفوظ للمكوّن مع قيمه الغذائية لتلك الكمية (والمكوّن القديم = ١٠٠ غ)
+  function ingredientStandard(ingredient) {
+    const units = ingredient.units || {};
+    const valid = availableUnits(units).includes(ingredient.stdUnit) && Number(ingredient.stdAmount) > 0;
+    const unit = valid ? ingredient.stdUnit : 'g';
+    const amount = valid ? Number(ingredient.stdAmount) : 100;
+    const grams = amount * gramsPerUnit(units, unit);
+    const factor = grams / 100;
+
+    return {
+      unit,
+      amount,
+      grams,
+      calories: num(ingredient.calories) * factor,
+      protein: num(ingredient.protein) * factor,
+      carbs: num(ingredient.carbs) * factor,
+      fat: num(ingredient.fat) * factor
+    };
+  }
+
+  // «١ حبة (٥٠ غ)» أو «١٠٠ غ»
+  function amountLabel(amount, unit, grams) {
+    const base = `${format2(amount)} ${MEASURES[unit]?.short ?? 'غ'}`;
+    return unit && unit !== 'g' ? `${base} (${format2(grams)} غ)` : base;
+  }
+
+  const standardLabel = (std) => amountLabel(std.amount, std.unit, std.grams);
+
+  // كمية مكوّن داخل وجبة (قد تكون قديمة بلا وحدة)
+  const partLabel = (part) =>
+    part.unit && part.unit !== 'g' && MEASURES[part.unit]
+      ? `${format2(part.amount)} ${MEASURES[part.unit].short}`
+      : `${format2(part.grams)} غ`;
+
+  function makeUnitChip(unit, pressed, onClick) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'unit-chip';
+    chip.textContent = MEASURES[unit].short;
+    chip.title = MEASURES[unit].name;
+    chip.setAttribute('aria-pressed', String(pressed));
+    chip.addEventListener('click', onClick);
+
+    return chip;
+  }
+
   const todayKey = () => dateKeyOf();
 
   // سطور سجل اليوم فقط
@@ -803,6 +901,7 @@
     renderMealLibrary();
     renderIngredientLibrary();
     renderWater();
+    renderHistoryPage();
   }
 
   /* ---------- الماء ---------- */
@@ -918,7 +1017,7 @@
     parts.slice(0, max).forEach((part) => {
       const tag = document.createElement('span');
       tag.className = 'tag';
-      tag.textContent = `${part.name} · ${format(part.grams)} غ`;
+      tag.textContent = `${part.name} · ${partLabel(part)}`;
       tags.append(tag);
     });
 
@@ -1035,20 +1134,22 @@
     title.className = 'item-title';
     title.textContent = ingredient.name;
 
+    const std = ingredientStandard(ingredient);
+
     const sub = document.createElement('small');
-    sub.textContent = 'القيم لكل ١٠٠ غرام';
+    sub.textContent = `المعيار: ${standardLabel(std)}`;
 
     titles.append(title, sub);
 
     const kcal = document.createElement('span');
     kcal.className = 'item-kcal item-kcal-inline';
-    kcal.textContent = `${format(ingredient.calories)} سعرة`;
+    kcal.textContent = `${format(std.calories)} سعرة`;
 
     head.append(bubble, titles, kcal);
 
     const body = document.createElement('div');
     body.className = 'item-body';
-    body.append(makeChips(ingredient));
+    body.append(makeChips(std));
 
     const footer = document.createElement('div');
     footer.className = 'item-footer';
@@ -1060,7 +1161,7 @@
   }
 
   // ----- عرض القائمة: صف مرتب لكل عنصر (وجبة أو مكوّن) -----
-  function createListItem({ media, mediaClass = '', title, description, tags, item, calories, actions }) {
+  function createListItem({ media, mediaClass = '', title, description, tags, item, nutrition = item, calories, actions }) {
     const row = document.createElement('article');
     row.className = 'list-item';
 
@@ -1090,16 +1191,16 @@
     dates.className = 'list-dates';
     body.append(dates);
 
-    const nutrition = document.createElement('div');
-    nutrition.className = 'list-nutrition';
+    const nutritionBox = document.createElement('div');
+    nutritionBox.className = 'list-nutrition';
 
     const kcal = document.createElement('strong');
     kcal.className = 'list-kcal';
     kcal.textContent = `${format(calories)} سعرة`;
 
-    nutrition.append(kcal, makeChips(item));
+    nutritionBox.append(kcal, makeChips(nutrition));
 
-    row.append(mediaBox, body, nutrition, actions);
+    row.append(mediaBox, body, nutritionBox, actions);
 
     return row;
   }
@@ -1133,14 +1234,17 @@
     const media = document.createElement('span');
     media.innerHTML = SPROUT_ICON;
 
+    const std = ingredientStandard(ingredient);
+
     return createListItem({
       media,
       mediaClass: 'is-ingredient',
       title: ingredient.name,
-      description: 'القيم لكل ١٠٠ غرام',
+      description: `المعيار: ${standardLabel(std)}`,
       tags: null,
       item: ingredient,
-      calories: ingredient.calories,
+      nutrition: std,
+      calories: std.calories,
       actions: makeIngredientActions(ingredient)
     });
   }
@@ -1234,7 +1338,8 @@
      - يقرأ ويكتب في مخزن log فقط
      - لا يعدّل meals أبدًا
      ========================================================== */
-  function createLogRow(entry) {
+  // editable: يضيف زر تعديل (يُستخدم في صفحة السجلات)
+  function createLogRow(entry, { editable = false } = {}) {
     const row = document.createElement('div');
     row.className = 'meal-row';
 
@@ -1277,6 +1382,10 @@
 
     const actions = document.createElement('div');
     actions.className = 'meal-actions';
+    if (editable) {
+      actions.append(makeButton('edit-meal', '✎', `تعديل ${entry.name}`, () => openEntryEditor(entry)));
+    }
+
     actions.append(makeButton('delete-meal', '×', `حذف ${entry.name} من السجل`, () => removeLogEntry(entry)));
 
     row.append(symbol, info, kcal, actions);
@@ -1297,15 +1406,44 @@
 
   // تسجيل وجبة في سجل اليوم. أي كائن وجبة (من وجباتي، أو نسخة معدّلة، أو من سجل قديم)
   // يُنسخ نسخًا عميقًا داخل makeLogEntry فلا يتأثر الأصل بأي تعديل لاحق
-  async function logMeal(meal, servings = 1) {
-    const entry = makeLogEntry(meal, { servings });
+  // يحوّل وجبة بقيم الحصة الواحدة إلى الكميات الفعلية (الحصص تُطبَّق على الكمية والوزن)
+  function scaleMealToServings(meal, servings) {
+    if (meal.ingredients.length) {
+      meal.ingredients.forEach((item) => {
+        item.grams = round2(num(item.grams) * servings);
+        if (item.amount !== undefined) item.amount = round2(num(item.amount) * servings);
+      });
+
+      Object.assign(meal, sumIngredients(meal.ingredients));
+    } else {
+      meal.calories = Math.round(num(meal.calories) * servings);
+      meal.protein = round1(num(meal.protein) * servings);
+      meal.carbs = round1(num(meal.carbs) * servings);
+      meal.fat = round1(num(meal.fat) * servings);
+    }
+  }
+
+  // وقت اليوم الحالي على تاريخ محدد (لتسجيل وجبة في يوم سابق بوقت منطقي)
+  function timestampOnDate(dateKey) {
+    if (!dateKey || dateKey === todayKey()) return Date.now();
+
+    const [year, month, day] = dateKey.split('-').map(Number);
+    const now = new Date();
+
+    return new Date(year, month - 1, day, now.getHours(), now.getMinutes(), now.getSeconds()).getTime();
+  }
+
+  // date: يوم التسجيل (الافتراضي اليوم)
+  async function logMeal(meal, servings = 1, date = null) {
+    const day = date || todayKey();
+    const entry = makeLogEntry(meal, { servings, date: day, createdAt: timestampOnDate(day) });
 
     log = [entry, ...log];
     render();
 
     try {
       await KhafeefDB.saveLogEntry(entry);
-      toast('أُضيفت الوجبة إلى سجل اليوم');
+      toast(day === todayKey() ? 'أُضيفت الوجبة إلى سجل اليوم' : 'أُضيفت الوجبة إلى سجل ذلك اليوم');
     } catch (error) {
       console.error('خفيف: تعذر حفظ السجل', error);
       toast('ظهرت في السجل، لكن تعذر حفظها على هذا الجهاز');
@@ -1376,6 +1514,14 @@
       meals = merge(meals, savedMeals);
       ingredients = merge(ingredients, savedIngredients);
       log = merge(log, savedLog);
+
+      // صفحة السجلات تحتاج كل الأيام (لا اليوم فقط) لتعليم التقويم
+      if (historyPageActive) {
+        const [allLog, waterRows] = await Promise.all([KhafeefDB.getAllLog(), KhafeefDB.getAllWater()]);
+
+        log = merge(log, allLog);
+        allWater = new Map(waterRows.map((row) => [row.date, row.ml]));
+      }
     } catch (error) {
       console.error('خفيف: تعذر فتح التخزين', error);
       toast('التخزين غير متاح هنا، ستظهر بياناتك لهذه الجلسة فقط');
@@ -1747,6 +1893,276 @@
     renderWaterSettings();
   }
 
+  /* ==========================================================
+     التقويم (يُستخدم في صفحة السجلات وفي نافذة «السجلات السابقة»)
+     ========================================================== */
+  const WEEKDAYS = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+
+  // تقويم شهري: الأيام التي فيها بيانات تظهر بنقاط (وجبات / ماء)، والأيام المستقبلية معطّلة
+  function createCalendar({ selected = null, getMarks = () => ({}), onSelect = () => {}, compact = false } = {}) {
+    const root = document.createElement('div');
+    root.className = compact ? 'calendar compact' : 'calendar';
+
+    const start = selected || todayKey();
+    let year = Number(start.slice(0, 4));
+    let month = Number(start.slice(5, 7)) - 1; // 0 إلى 11
+    let selectedKey = selected;
+
+    const pad = (value) => String(value).padStart(2, '0');
+    const titleFormat = new Intl.DateTimeFormat('ar-SA-u-ca-gregory', { month: 'long', year: 'numeric' });
+    const fullFormat = new Intl.DateTimeFormat('ar-SA-u-ca-gregory', { dateStyle: 'full' });
+
+    function shiftMonth(delta) {
+      const moved = new Date(year, month + delta, 1);
+
+      year = moved.getFullYear();
+      month = moved.getMonth();
+      draw();
+    }
+
+    function draw() {
+      const today = todayKey();
+      const marks = getMarks();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const leadingBlanks = new Date(year, month, 1).getDay(); // الأحد = 0
+      const atCurrentMonth = `${year}-${pad(month + 1)}` >= today.slice(0, 7);
+
+      // الرأس: السابق ← الشهر والسنة ← التالي
+      const previous = makeButton('cal-nav', '›', 'الشهر السابق', () => shiftMonth(-1));
+      const next = makeButton('cal-nav', '‹', 'الشهر التالي', () => shiftMonth(1));
+      next.disabled = atCurrentMonth;
+
+      const title = document.createElement('strong');
+      title.className = 'cal-title';
+      title.textContent = titleFormat.format(new Date(year, month, 1));
+
+      const head = document.createElement('div');
+      head.className = 'cal-head';
+      head.append(previous, title, next);
+
+      const weekdays = document.createElement('div');
+      weekdays.className = 'cal-weekdays';
+      weekdays.setAttribute('aria-hidden', 'true');
+      WEEKDAYS.forEach((name) => {
+        const cell = document.createElement('span');
+        cell.textContent = name;
+        weekdays.append(cell);
+      });
+
+      const grid = document.createElement('div');
+      grid.className = 'cal-grid';
+
+      for (let i = 0; i < leadingBlanks; i += 1) {
+        const blank = document.createElement('span');
+        blank.className = 'cal-blank';
+        grid.append(blank);
+      }
+
+      for (let day = 1; day <= daysInMonth; day += 1) {
+        const key = `${year}-${pad(month + 1)}-${pad(day)}`;
+        const mark = marks[key] || {};
+
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'cal-day';
+        cell.dataset.date = key;
+        cell.disabled = key > today;
+        cell.classList.toggle('is-today', key === today);
+        cell.classList.toggle('is-selected', key === selectedKey);
+        cell.setAttribute('aria-pressed', String(key === selectedKey));
+        cell.setAttribute('aria-label', fullFormat.format(new Date(year, month, day)));
+
+        const number = document.createElement('span');
+        number.textContent = format(day);
+        cell.append(number);
+
+        if (mark.meals || mark.water) {
+          const dots = document.createElement('span');
+          dots.className = 'cal-dots';
+
+          if (mark.meals) dots.append(Object.assign(document.createElement('i'), { className: 'cal-dot meal' }));
+          if (mark.water) dots.append(Object.assign(document.createElement('i'), { className: 'cal-dot water' }));
+
+          cell.append(dots);
+        }
+
+        cell.addEventListener('click', () => {
+          selectedKey = key;
+          draw();
+          onSelect(key);
+        });
+
+        grid.append(cell);
+      }
+
+      root.replaceChildren(head, weekdays, grid);
+    }
+
+    // تحديد يوم (أو null لإلغاء التحديد) مع الانتقال لشهره
+    function setSelected(key) {
+      selectedKey = key;
+
+      if (key) {
+        year = Number(key.slice(0, 4));
+        month = Number(key.slice(5, 7)) - 1;
+      }
+
+      draw();
+    }
+
+    draw();
+
+    return { element: root, setSelected, refresh: draw };
+  }
+
+  /* ==========================================================
+     السجلات (صفحة history.html): اختر يومًا من التقويم
+     فتظهر وجباته وماؤه ومجموع سعراته وغيرها، وتقدر تعدّلها
+     ========================================================== */
+  const historyPageActive = !!$('#history-day');
+
+  let historyDate = todayKey();
+  let allWater = new Map(); // التاريخ ← الماء بالمل (لكل الأيام)
+
+  const entriesOf = (date) =>
+    log.filter((entry) => entry.date === date).sort((a, b) => b.createdAt - a.createdAt);
+
+  const dayWater = (date) => (date === todayKey() ? waterMl : allWater.get(date) || 0);
+
+  const addMark = (marks, date, kind) => {
+    marks[date] = { ...(marks[date] || {}), [kind]: true };
+  };
+
+  function historyMarks() {
+    const marks = {};
+
+    log.forEach((entry) => addMark(marks, entry.date, 'meals'));
+    allWater.forEach((ml, date) => { if (ml > 0) addMark(marks, date, 'water'); });
+    if (waterMl > 0) addMark(marks, todayKey(), 'water');
+
+    return marks;
+  }
+
+  const formatDayLong = (dateKey) => {
+    const [year, month, day] = dateKey.split('-').map(Number);
+
+    return new Intl.DateTimeFormat('ar-SA-u-ca-gregory', {
+      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+    }).format(new Date(year, month - 1, day));
+  };
+
+  const historyCalendar = historyPageActive
+    ? createCalendar({
+        selected: historyDate,
+        getMarks: historyMarks,
+        onSelect: (key) => {
+          historyDate = key;
+          renderHistoryPage();
+        }
+      })
+    : null;
+
+  if (historyCalendar) $('#history-calendar').append(historyCalendar.element);
+
+  function renderHistoryPage() {
+    if (!historyPageActive) return;
+
+    const date = historyDate;
+    const entries = entriesOf(date);
+    const goal = goals();
+
+    const totals = entries.reduce(
+      (sum, entry) => ({
+        calories: sum.calories + num(entry.calories),
+        protein: sum.protein + num(entry.protein),
+        carbs: sum.carbs + num(entry.carbs),
+        fat: sum.fat + num(entry.fat)
+      }),
+      { calories: 0, protein: 0, carbs: 0, fat: 0 }
+    );
+
+    // العنوان
+    setText('#day-title', formatDayLong(date));
+    setText('#day-eyebrow', date === todayKey() ? 'سجل اليوم' : 'سجل سابق');
+    $('#day-chip').hidden = date !== todayKey();
+
+    // السعرات والمغذيات
+    setText('#day-calories', format(totals.calories));
+    setText('#day-goal', format(goal.calories));
+
+    const bar = $('#day-cal-bar');
+    if (bar) {
+      bar.style.width = `${Math.min(100, (totals.calories / Math.max(1, goal.calories)) * 100)}%`;
+      bar.classList.toggle('over', totals.calories > goal.calories);
+    }
+
+    $('#day-macros').replaceChildren(
+      makeChip('protein', 'بروتين', totals.protein),
+      makeChip('fat', 'دهون', totals.fat),
+      makeChip('carbs', 'كارب', totals.carbs)
+    );
+
+    // الماء
+    const water = dayWater(date);
+    const waterGoalMl = waterGoal();
+    const input = $('#day-water-input');
+
+    $('#day-water-fill').style.width = `${Math.min(100, (water / Math.max(1, waterGoalMl)) * 100)}%`;
+    if (input && document.activeElement !== input) input.value = String(water);
+
+    setText('#day-water-eq',
+      `${format1(water / waterCupMl())} كوب · ${format2(water / 1000)} لتر · الهدف ${format(waterGoalMl)} مل`);
+    $('#day-water-minus').disabled = water <= 0;
+
+    // وجبات اليوم
+    $('#day-meals').replaceChildren(...entries.map((entry) => createLogRow(entry, { editable: true })));
+    $('#day-empty').hidden = entries.length > 0;
+
+    historyCalendar.refresh();
+  }
+
+  // تعديل ماء يوم (اليوم أو سابق)
+  async function setDayWater(ml) {
+    const value = Math.max(0, Math.round(ml));
+
+    if (historyDate === todayKey()) {
+      waterMl = value;
+      waterEdited = true;
+    } else {
+      allWater.set(historyDate, value);
+    }
+
+    renderHistoryPage();
+
+    try {
+      await KhafeefDB.saveWater(historyDate, value);
+    } catch (error) {
+      console.error('خفيف: تعذر حفظ الماء', error);
+      toast('تعذر حفظ الماء على هذا الجهاز');
+    }
+  }
+
+  $('#day-water-plus')?.addEventListener('click', () => setDayWater(dayWater(historyDate) + waterCupMl()));
+  $('#day-water-minus')?.addEventListener('click', () => setDayWater(dayWater(historyDate) - waterCupMl()));
+
+  $('#day-water-input')?.addEventListener('input', (event) => {
+    const value = parseFloat(event.target.value);
+    if (value >= 0) setDayWater(value);
+  });
+
+  $('#day-water-input')?.addEventListener('blur', renderHistoryPage);
+
+  // إضافة وجبة إلى اليوم المعروض (حتى لو كان يومًا سابقًا)
+  $('#day-add')?.addEventListener('click', () => openLogDialog(null, { date: historyDate }));
+
+  // تعديل سطر في السجل: يفتح المحرر بالكميات الفعلية (الحصص مطبّقة) ويحفظ في نفس السطر
+  function openEntryEditor(entry) {
+    const meal = mealFromLogEntry(entry);
+
+    scaleMealToServings(meal, Number(entry.servings) > 0 ? Number(entry.servings) : 1);
+    openMealDialog(meal, { entryId: entry.id });
+  }
+
   /* ---------- النوافذ ---------- */
   // يفتح النافذة؛ إذا كان المتصفح لا يدعم <dialog> نستخدم بديلًا بسيطًا
   function openDialog(element) {
@@ -1785,13 +2201,339 @@
     });
   }
 
+  /* ==========================================================
+     نموذج المكوّن: الاسم + المعيار (كمية ووحدة وقيمها الغذائية) + النوع ووحدات القياس
+     نموذج واحد يُستخدم في نافذة المكوّن وفي إضافة مكوّن سريع داخل نافذة الوجبة
+     ========================================================== */
+  function buildIngredientForm(prefix, { advancedOpen = true } = {}) {
+    const root = document.createElement('div');
+    root.className = 'ing-form';
+
+    const typeOptions = Object.entries(INGREDIENT_TYPES)
+      .map(([key, type]) => `<option value="${key}">${type.name}</option>`)
+      .join('');
+
+    root.innerHTML = `
+      <label>اسم المكوّن
+        <input id="${prefix}-name" type="text" placeholder="مثال: بيض" maxlength="60" autocomplete="off">
+      </label>
+
+      <div class="std-box">
+        <div class="std-head">
+          <strong>المعيار</strong>
+          <small>اكتب الكمية والقيم الغذائية لها. عند اختيار المكوّن في وجبة تظهر هذه القيم تلقائيًا وتقدر تعدّل الكمية.</small>
+        </div>
+
+        <div class="std-qty">
+          <div class="qty-stepper">
+            <button id="${prefix}-std-minus" class="stepper-btn" type="button" aria-label="إنقاص الكمية">−</button>
+            <input id="${prefix}-std-amount" type="number" min="0" step="any" inputmode="decimal" aria-label="الكمية المعيارية">
+            <button id="${prefix}-std-plus" class="stepper-btn" type="button" aria-label="زيادة الكمية">＋</button>
+          </div>
+          <span id="${prefix}-std-label" class="std-label"></span>
+          <div id="${prefix}-std-units" class="unit-chips" role="group" aria-label="وحدة القياس"></div>
+        </div>
+
+        <div class="form-row">
+          <label>السعرات <span>سعرة</span>
+            <input id="${prefix}-calories" type="number" min="0" step="any" inputmode="decimal">
+          </label>
+          <label>البروتين <span>غ</span>
+            <input id="${prefix}-protein" type="number" min="0" step="any" inputmode="decimal">
+          </label>
+        </div>
+        <div class="form-row">
+          <label>الكربوهيدرات <span>غ</span>
+            <input id="${prefix}-carbs" type="number" min="0" step="any" inputmode="decimal">
+          </label>
+          <label>الدهون <span>غ</span>
+            <input id="${prefix}-fat" type="number" min="0" step="any" inputmode="decimal">
+          </label>
+        </div>
+
+        <p id="${prefix}-preview" class="ing-preview"></p>
+      </div>
+
+      <details class="ing-advanced"${advancedOpen ? ' open' : ''}>
+        <summary>نوع المكوّن ووحدات القياس</summary>
+        <label>نوع المكوّن
+          <select id="${prefix}-type">${typeOptions}</select>
+        </label>
+        <div id="${prefix}-units" class="units-editor"></div>
+        <select id="${prefix}-add-unit" class="add-unit" aria-label="إضافة وحدة قياس"></select>
+      </details>
+    `;
+
+    const part = (suffix) => root.querySelector(`#${prefix}-${suffix}`);
+    const VALUE_KEYS = ['calories', 'protein', 'carbs', 'fat'];
+
+    // الحالة الحالية للنموذج
+    let type = 'general';
+    let units = {};     // وزن كل وحدة بالجرام (بدون الجرام)
+    let stdUnit = 'g';
+    let stdAmount = 100;
+
+    const stdGrams = () => num(stdAmount) * gramsPerUnit(units, stdUnit);
+
+    const readValues = () => Object.fromEntries(VALUE_KEYS.map((key) => {
+      const raw = part(key).value;
+      return [key, raw === '' ? null : Number(raw)];
+    }));
+
+    // ما سيُحفظ فعليًا: القيم لكل ١٠٠ غ
+    function refreshPreview() {
+      const grams = stdGrams();
+      const values = readValues();
+      const output = part('preview');
+
+      if (!(grams > 0) || values.calories === null) {
+        output.textContent = 'اكتب القيم الغذائية للكمية المعيارية لتُحفظ كمعيار.';
+        return;
+      }
+
+      const factor = 100 / grams;
+
+      output.textContent =
+        `تُحفظ لكل ١٠٠ غ: ${format2(values.calories * factor)} سعرة · ` +
+        `بروتين ${format2((values.protein ?? 0) * factor)} · ` +
+        `كارب ${format2((values.carbs ?? 0) * factor)} · ` +
+        `دهون ${format2((values.fat ?? 0) * factor)} غ`;
+    }
+
+    function renderStandard() {
+      const input = part('std-amount');
+      if (document.activeElement !== input) input.value = trimNumber(stdAmount, 2);
+
+      part('std-label').textContent = MEASURES[stdUnit].name;
+
+      const available = availableUnits(units);
+      const chips = part('std-units');
+
+      chips.replaceChildren(...available.map((unit) =>
+        makeUnitChip(unit, unit === stdUnit, () => switchStdUnit(unit))
+      ));
+      chips.hidden = available.length < 2;
+
+      refreshPreview();
+    }
+
+    // تغيير وحدة المعيار: الوزن يبقى ثابتًا والكمية تُحوَّل
+    function switchStdUnit(unit) {
+      const grams = stdGrams();
+
+      stdUnit = unit;
+      stdAmount = round2(grams / (gramsPerUnit(units, unit) || 1));
+      renderStandard();
+    }
+
+    function renderUnitsEditor() {
+      const box = part('units');
+      const keys = Object.keys(MEASURES).filter((key) => key !== 'g' && Number(units[key]) > 0);
+
+      box.replaceChildren(...keys.map((key) => {
+        const row = document.createElement('div');
+        row.className = 'unit-row';
+
+        const label = document.createElement('span');
+        label.className = 'unit-name';
+        label.textContent = `١ ${MEASURES[key].name} =`;
+
+        const weight = document.createElement('input');
+        weight.type = 'number';
+        weight.min = '0';
+        weight.step = 'any';
+        weight.inputMode = 'decimal';
+        weight.value = trimNumber(units[key], 2);
+        weight.setAttribute('aria-label', `وزن ${MEASURES[key].name} بالجرام`);
+
+        const grams = document.createElement('span');
+        grams.textContent = 'غ';
+
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'ing-remove';
+        remove.textContent = '×';
+        remove.setAttribute('aria-label', `حذف وحدة ${MEASURES[key].name}`);
+
+        weight.addEventListener('input', () => {
+          const value = parseFloat(weight.value);
+          if (!(value > 0)) return;
+
+          units[key] = value;
+          renderStandard();
+        });
+
+        remove.addEventListener('click', () => removeUnit(key));
+
+        row.append(label, weight, grams, remove);
+
+        return row;
+      }));
+
+      box.hidden = keys.length === 0;
+
+      // قائمة إضافة وحدة (ما لم يُضف بعد)
+      const select = part('add-unit');
+      const rest = Object.keys(MEASURES).filter((key) => key !== 'g' && !(Number(units[key]) > 0));
+
+      select.replaceChildren(
+        new Option('＋ أضف وحدة قياس…', ''),
+        ...rest.map((key) => new Option(MEASURES[key].name, key))
+      );
+      select.hidden = rest.length === 0;
+    }
+
+    function removeUnit(key) {
+      if (stdUnit === key) switchStdUnit('g'); // نحتفظ بالمعيار بالجرام
+
+      delete units[key];
+      renderUnitsEditor();
+      renderStandard();
+    }
+
+    // تغيير النوع: وحدات النوع تحل محل الحالية
+    function applyType(nextType) {
+      const preset = INGREDIENT_TYPES[nextType] || INGREDIENT_TYPES.general;
+      const hasValues = VALUE_KEYS.some((key) => part(key).value !== '');
+      const grams = stdGrams();
+
+      type = nextType in INGREDIENT_TYPES ? nextType : 'general';
+      units = { ...preset.units };
+
+      if (!hasValues) {
+        // لم تكتب قيمًا بعد: نستخدم المعيار المناسب للنوع (مثلًا ١ حبة للبيض)
+        stdUnit = preset.std.unit;
+        stdAmount = preset.std.amount;
+      } else if (!availableUnits(units).includes(stdUnit)) {
+        // كتبت قيمًا: لا نغيّر معناها، فنحوّل المعيار إلى الجرام بنفس الوزن
+        stdUnit = 'g';
+        stdAmount = round2(grams);
+      }
+
+      part('type').value = type;
+      renderUnitsEditor();
+      renderStandard();
+    }
+
+    function clear() {
+      part('name').value = '';
+      VALUE_KEYS.forEach((key) => { part(key).value = ''; });
+
+      type = 'general';
+      units = {};
+      stdUnit = 'g';
+      stdAmount = 100;
+
+      part('type').value = type;
+      renderUnitsEditor();
+      renderStandard();
+    }
+
+    function fill(ingredient) {
+      clear();
+      if (!ingredient) return;
+
+      type = ingredient.type in INGREDIENT_TYPES ? ingredient.type : 'general';
+      units = Object.fromEntries(
+        Object.entries(ingredient.units || {}).filter(([key, value]) => key in MEASURES && key !== 'g' && Number(value) > 0)
+      );
+
+      const std = ingredientStandard({ ...ingredient, units });
+
+      stdUnit = std.unit;
+      stdAmount = std.amount;
+
+      part('name').value = ingredient.name;
+      part('type').value = type;
+
+      // القيم المعروضة للكمية المعيارية (المخزّن لكل ١٠٠ غ)
+      VALUE_KEYS.forEach((key) => { part(key).value = trimNumber(std[key], 2); });
+
+      renderUnitsEditor();
+      renderStandard();
+    }
+
+    // يرجّع { ingredient } أو { error, field } لعرض الرسالة والتركيز على الحقل
+    function read() {
+      const name = part('name').value.trim();
+
+      if (!name) return { error: 'اكتب اسم المكوّن', field: `${prefix}-name` };
+
+      const values = readValues();
+
+      if (values.calories === null || !(values.calories >= 0)) {
+        return { error: 'اكتب سعرات المكوّن للكمية المعيارية', field: `${prefix}-calories` };
+      }
+
+      const amount = Number(part('std-amount').value);
+
+      if (!(amount > 0)) return { error: 'اكتب الكمية المعيارية', field: `${prefix}-std-amount` };
+
+      const grams = amount * gramsPerUnit(units, stdUnit);
+
+      if (!(grams > 0)) return { error: 'وزن وحدة القياس لازم يكون أكبر من صفر', field: `${prefix}-std-amount` };
+
+      const per100 = (value) => round2(((value ?? 0) * 100) / grams);
+
+      return {
+        ingredient: {
+          name,
+          type,
+          units: { ...units },
+          stdUnit,
+          stdAmount: amount,
+          calories: per100(values.calories),
+          protein: per100(values.protein),
+          carbs: per100(values.carbs),
+          fat: per100(values.fat)
+        }
+      };
+    }
+
+    // ----- أحداث -----
+    part('type').addEventListener('change', (event) => applyType(event.target.value));
+
+    part('std-amount').addEventListener('input', (event) => {
+      stdAmount = num(event.target.value);
+      part('std-label').textContent = MEASURES[stdUnit].name;
+      refreshPreview();
+    });
+
+    part('std-amount').addEventListener('blur', renderStandard);
+
+    const nudgeStd = (direction) => {
+      stdAmount = Math.max(0, round2(num(stdAmount) + direction * MEASURES[stdUnit].step));
+      renderStandard();
+    };
+
+    part('std-minus').addEventListener('click', () => nudgeStd(-1));
+    part('std-plus').addEventListener('click', () => nudgeStd(1));
+
+    VALUE_KEYS.forEach((key) => part(key).addEventListener('input', refreshPreview));
+
+    part('add-unit').addEventListener('change', (event) => {
+      const key = event.target.value;
+      if (!key) return;
+
+      units[key] = INGREDIENT_TYPES[type].units[key] ?? DEFAULT_UNIT_GRAMS[key];
+      renderUnitsEditor();
+      renderStandard();
+    });
+
+    clear();
+
+    return { element: root, fill, clear, read };
+  }
+
   // ----- نافذة الوجبة (إضافة أو تعديل) -----
   // حالة النافذة الحالية
   let mealImage = null;     // صورة الوجبة (data URL) أو null
   let mealIngredients = []; // [{ id, name, grams, calories, protein, carbs, fat }] والقيم لكل ١٠٠ غ
   let legacyTotals = null;  // قيم وجبة قديمة محفوظة بلا مكونات (تبقى كما هي)
   let afterSaveOpenLog = false; // فُتحت النافذة من نافذة السجل؟
-  let editorMode = 'library';   // 'library' = حفظ في وجباتي، 'log' = تسجيل نسخة معدّلة في السجل
+  let editorMode = 'library';   // 'library' = حفظ في وجباتي، 'log' = تسجيل نسخة معدّلة، 'entry' = تعديل سطر في السجل
+  let editingEntryId = null;    // سطر السجل الذي يُعدَّل (وضع entry)
+  let editorLogDate = null;     // يوم التسجيل في وضع log (null = اليوم)
   let editorSourceId = null;    // معرّف الوجبة الأصلية عند التسجيل (للعلم فقط)
 
   const round1 = (value) => Math.round(value * 10) / 10;
@@ -1821,9 +2563,27 @@
   }
 
   // ----- المكونات المختارة -----
+  // مكوّن قديم (بلا وحدة): يُعرض بالجرام
+  function normalizeMeasures(item) {
+    item.units = item.units || {};
+
+    if (!availableUnits(item.units).includes(item.unit)) {
+      item.unit = 'g';
+      item.amount = round2(num(item.grams));
+    } else if (!(Number(item.amount) >= 0)) {
+      item.amount = round2(num(item.grams) / (gramsPerUnit(item.units, item.unit) || 1));
+    }
+  }
+
   function createIngredientRow(item) {
+    normalizeMeasures(item);
+
     const row = document.createElement('div');
     row.className = 'ing-row';
+
+    // السطر الأول: الاسم + إزالة
+    const top = document.createElement('div');
+    top.className = 'ing-top';
 
     const main = document.createElement('div');
     main.className = 'ing-main';
@@ -1835,39 +2595,6 @@
     per100.textContent = `${format(item.calories)} سعرة لكل ١٠٠ غ`;
 
     main.append(name, per100);
-
-    const gramsBox = document.createElement('div');
-    gramsBox.className = 'ing-grams';
-
-    const grams = document.createElement('input');
-    grams.type = 'number';
-    grams.min = '1';
-    grams.max = '10000';
-    grams.step = 'any';
-    grams.inputMode = 'decimal';
-    grams.value = item.grams;
-    grams.setAttribute('aria-label', `الكمية بالغرام: ${item.name}`);
-
-    const unit = document.createElement('span');
-    unit.textContent = 'غ';
-
-    gramsBox.append(grams, unit);
-
-    const kcal = document.createElement('span');
-    kcal.className = 'ing-cal';
-
-    const updateKcal = () => {
-      kcal.textContent = `${format((num(item.calories) * num(item.grams)) / 100)} سعرة`;
-    };
-
-    updateKcal();
-
-    // تغيير الكمية يحدّث الحساب مباشرة (بدون إعادة رسم الصف حتى لا يضيع المؤشر)
-    grams.addEventListener('input', () => {
-      item.grams = num(grams.value);
-      updateKcal();
-      renderMealTotals();
-    });
 
     const remove = document.createElement('button');
     remove.className = 'ing-remove';
@@ -1881,7 +2608,103 @@
       if (!$('#ingredient-picker')?.hidden) renderPicker();
     });
 
-    row.append(main, gramsBox, kcal, remove);
+    top.append(main, remove);
+
+    // السطر الثاني: الكمية (مع − و ＋) + أزرار اختيار وحدة القياس
+    const controls = document.createElement('div');
+    controls.className = 'ing-controls';
+
+    const stepper = document.createElement('div');
+    stepper.className = 'ing-grams';
+
+    const minus = document.createElement('button');
+    minus.type = 'button';
+    minus.className = 'stepper-btn';
+    minus.textContent = '−';
+    minus.setAttribute('aria-label', `إنقاص ${item.name}`);
+
+    const amount = document.createElement('input');
+    amount.type = 'number';
+    amount.min = '0';
+    amount.step = 'any';
+    amount.inputMode = 'decimal';
+    amount.value = trimNumber(item.amount, 2);
+    amount.setAttribute('aria-label', `كمية ${item.name}`);
+
+    const plus = document.createElement('button');
+    plus.type = 'button';
+    plus.className = 'stepper-btn';
+    plus.textContent = '＋';
+    plus.setAttribute('aria-label', `زيادة ${item.name}`);
+
+    stepper.append(minus, amount, plus);
+
+    const chips = document.createElement('div');
+    chips.className = 'unit-chips';
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', 'وحدة القياس');
+
+    controls.append(stepper, chips);
+
+    // السطر الثالث: المكافئ بالجرام + سعرات هذه الكمية
+    const foot = document.createElement('div');
+    foot.className = 'ing-foot';
+
+    const equivalent = document.createElement('span');
+    equivalent.className = 'ing-eq';
+
+    const kcal = document.createElement('span');
+    kcal.className = 'ing-cal';
+
+    foot.append(equivalent, kcal);
+
+    // يحسب الوزن والقيم من الكمية والوحدة (بدون إعادة رسم الصف حتى لا يضيع المؤشر)
+    const sync = () => {
+      item.grams = round2(num(item.amount) * gramsPerUnit(item.units, item.unit));
+      equivalent.textContent = item.unit !== 'g' ? `≈ ${format2(item.grams)} غ` : '';
+      kcal.textContent = `${format((num(item.calories) * num(item.grams)) / 100)} سعرة`;
+      renderMealTotals();
+    };
+
+    const renderChips = () => {
+      const units = availableUnits(item.units);
+
+      chips.replaceChildren(...units.map((unit) =>
+        makeUnitChip(unit, unit === item.unit, () => switchUnit(unit))
+      ));
+      chips.hidden = units.length < 2; // بالجرام فقط: لا حاجة للأزرار
+    };
+
+    // تغيير الوحدة: الوزن يبقى ثابتًا والكمية تُحوَّل (٥٠ غ = ١ حبة)
+    const switchUnit = (unit) => {
+      item.unit = unit;
+      item.amount = round2(num(item.grams) / (gramsPerUnit(item.units, unit) || 1));
+      amount.value = trimNumber(item.amount, 2);
+
+      renderChips();
+      sync();
+    };
+
+    const nudge = (direction) => {
+      const step = MEASURES[item.unit].step;
+
+      item.amount = Math.max(0, round2(num(item.amount) + direction * step));
+      amount.value = trimNumber(item.amount, 2);
+      sync();
+    };
+
+    amount.addEventListener('input', () => {
+      item.amount = num(amount.value);
+      sync();
+    });
+
+    minus.addEventListener('click', () => nudge(-1));
+    plus.addEventListener('click', () => nudge(1));
+
+    renderChips();
+    sync();
+
+    row.append(top, controls, foot);
 
     return row;
   }
@@ -1897,16 +2720,22 @@
     renderMealTotals();
   }
 
+  // الكمية الافتراضية عند الاختيار = معيار المكوّن (مثل ١ حبة)، وتقدر تعدّلها بعدها
   function addIngredientToMeal(ingredient) {
     if (mealIngredients.some((item) => item.id === ingredient.id)) {
       toast('هذا المكوّن مضاف بالفعل');
       return;
     }
 
+    const std = ingredientStandard(ingredient);
+
     mealIngredients.push({
       id: ingredient.id,
       name: ingredient.name,
-      grams: 100,
+      units: { ...(ingredient.units || {}) },
+      unit: std.unit,
+      amount: std.amount,
+      grams: round2(std.grams),
       calories: num(ingredient.calories),
       protein: num(ingredient.protein),
       carbs: num(ingredient.carbs),
@@ -1928,10 +2757,7 @@
   }
 
   function clearNewIngredientForm() {
-    ['#ni-name', '#ni-calories', '#ni-protein', '#ni-carbs', '#ni-fat'].forEach((selector) => {
-      const field = $(selector);
-      if (field) field.value = '';
-    });
+    inlineIngredientForm?.clear();
   }
 
   function renderPicker() {
@@ -1956,8 +2782,10 @@
       const name = document.createElement('span');
       name.textContent = chosen ? `✓ ${ingredient.name}` : ingredient.name;
 
+      const std = ingredientStandard(ingredient);
+
       const info = document.createElement('small');
-      info.textContent = `${format(ingredient.calories)} سعرة / ١٠٠ غ`;
+      info.textContent = `${standardLabel(std)} · ${format(std.calories)} سعرة`;
 
       button.append(name, info);
       button.addEventListener('click', () => addIngredientToMeal(ingredient));
@@ -1985,17 +2813,11 @@
   }
 
   async function saveNewIngredientFromPicker() {
-    const name = $('#ni-name').value.trim();
+    const result = inlineIngredientForm.read();
 
-    if (!name) {
-      toast('اكتب اسم المكوّن');
-      $('#ni-name').focus();
-      return;
-    }
-
-    if ($('#ni-calories').value === '') {
-      toast('اكتب سعرات المكوّن');
-      $('#ni-calories').focus();
+    if (result.error) {
+      toast(result.error);
+      $(`#${result.field}`)?.focus();
       return;
     }
 
@@ -2005,11 +2827,7 @@
       id: newId(),
       createdAt: now,
       updatedAt: now,
-      name,
-      calories: num($('#ni-calories').value),
-      protein: num($('#ni-protein').value),
-      carbs: num($('#ni-carbs').value),
-      fat: num($('#ni-fat').value)
+      ...result.ingredient
     };
 
     // يظهر فورًا في مكتبة المكونات ثم يُحفظ
@@ -2097,6 +2915,13 @@
   });
 
   // ----- أزرار المكونات داخل النافذة -----
+  // نموذج المكوّن الجديد: نفس النموذج المشترك (الخيارات المتقدمة مطوية)
+  const inlineIngredientForm = $('#new-ingredient-form')
+    ? buildIngredientForm('ni', { advancedOpen: false })
+    : null;
+
+  if (inlineIngredientForm) $('#new-ingredient-form').prepend(inlineIngredientForm.element);
+
   $('#open-ingredient-picker')?.addEventListener('click', () => {
     setPickerOpen($('#ingredient-picker').hidden);
   });
@@ -2128,18 +2953,20 @@
 
   // ----- فتح النافذة -----
   // forLog: نعدّل نسخة مستقلة ثم نسجّلها في السجل، ولا نمس وجباتي إطلاقًا
-  function openMealDialog(meal = null, { thenLog = false, forLog = false } = {}) {
+  function openMealDialog(meal = null, { thenLog = false, forLog = false, entryId = null, date = null } = {}) {
     if (!dialog) return;
 
     afterSaveOpenLog = thenLog; // بعد الحفظ نرجع لنافذة السجل (إذا فُتحت منها)
-    editorMode = forLog ? 'log' : 'library';
-    editorSourceId = forLog && meal ? (meal.id ?? null) : null;
+    editorMode = entryId ? 'entry' : forLog ? 'log' : 'library';
+    editingEntryId = entryId;
+    editorLogDate = forLog ? date : null;
+    editorSourceId = (forLog || entryId) && meal ? (meal.id ?? null) : null;
 
     try {
       const form = $('#meal-form');
       if (form) form.reset();
 
-      editingMealId = !forLog && meal ? meal.id : null;
+      editingMealId = !forLog && !entryId && meal ? meal.id : null;
 
       // نسخة عميقة: تعديل الحقول هنا لا يلمس الكائن الأصلي
       mealIngredients = deepCopy(meal && Array.isArray(meal.ingredients) ? meal.ingredients : []);
@@ -2154,10 +2981,18 @@
           }
         : null;
 
-      if (forLog) {
-        setText('#meal-dialog-eyebrow', 'سجل اليوم');
+      if (entryId) {
+        const entry = log.find((item) => item.id === entryId);
+
+        setText('#meal-dialog-eyebrow', `سجل ${entry ? formatDayLabel(entry.date) : ''}`);
+        setText('#meal-dialog-title', 'تعديل السجل');
+        setText('#meal-submit', 'حفظ التعديل');
+        setText('#editor-note', 'تعديل هذا السطر في السجل فقط، ولا يغيّر الوجبة الأصلية في وجباتي.');
+      } else if (forLog) {
+        setText('#meal-dialog-eyebrow', date ? `سجل ${formatDayLabel(date)}` : 'سجل اليوم');
         setText('#meal-dialog-title', 'تعديل قبل التسجيل');
         setText('#meal-submit', 'أضف للسجل');
+        setText('#editor-note', 'هذه نسخة مستقلة: أي تعديل هنا لا يغيّر الوجبة الأصلية في وجباتي ولا السجلات القديمة.');
       } else {
         setText('#meal-dialog-eyebrow', 'مكتبة وجباتي');
         setText('#meal-dialog-title', meal ? 'تعديل وجبة' : 'إضافة وجبة');
@@ -2165,7 +3000,7 @@
       }
 
       const note = $('#editor-note');
-      if (note) note.hidden = !forLog;
+      if (note) note.hidden = !(forLog || entryId);
 
       setMealImage(meal ? meal.image : null);
 
@@ -2236,7 +3071,39 @@
       // وضع التسجيل: نسجّل النسخة المعدّلة فقط، ووجباتي كما هي
       if (editorMode === 'log') {
         closeDialog(dialog);
-        await logMeal({ ...draft, id: editorSourceId }, 1);
+        await logMeal({ ...draft, id: editorSourceId }, 1, editorLogDate);
+        return;
+      }
+
+      // وضع تعديل سطر في السجل: نحدّث السطر نفسه (نفس اليوم ونفس وقت الإضافة)
+      if (editorMode === 'entry') {
+        const entry = log.find((item) => item.id === editingEntryId);
+
+        closeDialog(dialog);
+        editingEntryId = null;
+        if (!entry) return;
+
+        const updated = {
+          ...makeLogEntry({ ...draft, id: entry.mealId }, {
+            servings: 1,
+            id: entry.id,
+            date: entry.date,
+            createdAt: entry.createdAt
+          }),
+          updatedAt: Date.now()
+        };
+
+        log = log.map((item) => (item.id === updated.id ? updated : item));
+        render();
+
+        try {
+          await KhafeefDB.saveLogEntry(updated);
+          toast('تم تعديل السجل');
+        } catch (error) {
+          console.error('خفيف: تعذر حفظ تعديل السجل', error);
+          toast('تعدّل السطر، لكن تعذر حفظه على هذا الجهاز');
+        }
+
         return;
       }
 
@@ -2261,7 +3128,7 @@
       editingMealId = null;
 
       // وجبة جديدة أُنشئت من نافذة السجل: نرجع لها والوجبة مختارة
-      if (afterSaveOpenLog && !existing) openLogDialog(meal);
+      if (afterSaveOpenLog && !existing) openLogDialog(meal, { date: logTargetDate });
       afterSaveOpenLog = false;
 
       try {
@@ -2282,6 +3149,36 @@
   let logSource = 'meals';   // 'meals' = وجباتي، 'history' = السجلات السابقة
   let logHistory = [];       // كل سطور السجل (تُحمَّل عند فتح تبويب السجلات السابقة)
   let logSelected = null;    // { key, meal } والوجبة هنا نسخة بقيم الحصة الواحدة
+  let logTargetDate = null;  // يوم التسجيل: null = اليوم، أو يوم سابق (من صفحة السجلات)
+  let logHistoryDate = null; // يوم مختار من التقويم لتصفية السجلات السابقة
+
+  // تقويم لتصفية السجلات السابقة بيوم محدد (الضغط على اليوم المختار مرة ثانية يلغيه)
+  const logCalendar = $('#log-calendar')
+    ? createCalendar({
+        compact: true,
+        getMarks: () => {
+          const marks = {};
+          logHistory.forEach((entry) => addMark(marks, entry.date, 'meals'));
+          return marks;
+        },
+        onSelect: (key) => {
+          logHistoryDate = logHistoryDate === key ? null : key;
+          if (!logHistoryDate) logCalendar.setSelected(null);
+
+          logSelected = null;
+          renderLogPreview();
+          renderLogPicker();
+        }
+      })
+    : null;
+
+  if (logCalendar) $('#log-calendar').append(logCalendar.element);
+
+  $('#log-day-clear')?.addEventListener('click', () => {
+    logHistoryDate = null;
+    logCalendar?.setSelected(null);
+    renderLogPicker();
+  });
 
   const logServings = () => Math.max(0, num($('#log-servings')?.value));
 
@@ -2373,10 +3270,24 @@
     if (!list) return;
 
     const fromMeals = logSource === 'meals';
-    const source = fromMeals ? meals : logHistory;
+    const everything = fromMeals ? meals : logHistory;
+    const source = !fromMeals && logHistoryDate
+      ? everything.filter((item) => item.date === logHistoryDate)
+      : everything;
     const query = ($('#log-search')?.value || '').trim();
     const matches = source.filter((item) => item.name.includes(query));
-    const hasAny = source.length > 0;
+    const hasAny = everything.length > 0;
+
+    // رسالة «لا نتائج» تختلف إذا اخترت يومًا فارغًا
+    setText('#log-no-results', logHistoryDate && !source.length
+      ? 'ما فيه وجبات مسجلة في هذا اليوم.'
+      : 'ما لقينا وجبة بهذا الاسم.');
+
+    const dayLabel = $('#log-day-label');
+    if (dayLabel) dayLabel.textContent = logHistoryDate ? formatDayLabel(logHistoryDate) : 'كل الأيام';
+
+    const clearDay = $('#log-day-clear');
+    if (clearDay) clearDay.hidden = !logHistoryDate;
 
     $('#log-search-box').hidden = !hasAny;
     $('#log-empty').hidden = !(fromMeals && !hasAny);
@@ -2455,13 +3366,23 @@
       tab.tabIndex = active ? 0 : -1;
     });
 
+    logHistoryDate = null;
+    logCalendar?.setSelected(null);
+
+    const calendarBox = $('#log-calendar-box');
+    if (calendarBox) calendarBox.hidden = source !== 'history';
+
     renderLogPreview();
     if (source === 'history') await loadLogHistory();
+    logCalendar?.refresh();
     renderLogPicker();
   }
 
-  function openLogDialog(preselected = null) {
+  function openLogDialog(preselected = null, { date = null } = {}) {
     if (!logDialog) return;
+
+    logTargetDate = date;
+    setText('#log-dialog-eyebrow', date ? `سجل ${formatDayLabel(date)}` : 'سجل اليوم');
 
     setLogSource('meals');
 
@@ -2512,20 +3433,11 @@
     if (!logSelected) return;
 
     const copy = deepCopy(logSelected.meal);
-    const servings = logServings() || 1;
-
-    if (copy.ingredients.length) {
-      copy.ingredients.forEach((item) => { item.grams = round1(num(item.grams) * servings); });
-    } else {
-      copy.calories = Math.round(num(copy.calories) * servings);
-      copy.protein = round1(num(copy.protein) * servings);
-      copy.carbs = round1(num(copy.carbs) * servings);
-      copy.fat = round1(num(copy.fat) * servings);
-    }
+    scaleMealToServings(copy, logServings() || 1);
 
     closeDialog(logDialog);
     logSelected = null;
-    openMealDialog(copy, { forLog: true });
+    openMealDialog(copy, { forLog: true, date: logTargetDate });
   });
 
   // تسجيل مباشر (بدون تعديل)
@@ -2540,7 +3452,7 @@
     closeDialog(logDialog);
     logSelected = null;
 
-    await logMeal(meal, servings);
+    await logMeal(meal, servings, logTargetDate);
   });
 
   // ----- أزرار الماء -----
@@ -2548,25 +3460,20 @@
   $('#water-minus')?.addEventListener('click', () => changeWater(-waterCupMl()));
 
   // ----- نافذة المكوّن (إضافة أو تعديل) -----
+  const ingredientBuilder = $('#ingredient-fields') ? buildIngredientForm('ingredient') : null;
+
+  if (ingredientBuilder) $('#ingredient-fields').append(ingredientBuilder.element);
+
   function openIngredientDialog(ingredient = null) {
     if (!ingredientDialog) return;
 
     try {
-      const form = $('#ingredient-form');
-      if (form) form.reset();
-
       editingIngredientId = ingredient ? ingredient.id : null;
 
       setText('#ingredient-dialog-title', ingredient ? 'تعديل مكوّن' : 'إضافة مكوّن');
       setText('#ingredient-submit', ingredient ? 'حفظ التعديلات' : 'حفظ المكوّن');
 
-      if (ingredient) {
-        $('#ingredient-name').value = ingredient.name;
-        $('#ingredient-calories').value = ingredient.calories;
-        $('#ingredient-protein').value = ingredient.protein;
-        $('#ingredient-carbs').value = ingredient.carbs;
-        $('#ingredient-fat').value = ingredient.fat;
-      }
+      ingredientBuilder.fill(ingredient);
     } catch (error) {
       console.error('خفيف: تعذر تجهيز نافذة المكوّن', error);
     }
@@ -2596,6 +3503,14 @@
     ingredientForm.addEventListener('submit', async (event) => {
       event.preventDefault();
 
+      const result = ingredientBuilder.read();
+
+      if (result.error) {
+        toast(result.error);
+        $(`#${result.field}`)?.focus();
+        return;
+      }
+
       const now = Date.now();
       const existing = editingIngredientId
         ? ingredients.find((i) => i.id === editingIngredientId)
@@ -2605,11 +3520,7 @@
         id: existing ? existing.id : newId(),
         createdAt: existing ? existing.createdAt : now,
         updatedAt: now,
-        name: $('#ingredient-name').value.trim(),
-        calories: num($('#ingredient-calories').value),
-        protein: num($('#ingredient-protein').value),
-        carbs: num($('#ingredient-carbs').value),
-        fat: num($('#ingredient-fat').value)
+        ...result.ingredient
       };
 
       ingredients = existing
