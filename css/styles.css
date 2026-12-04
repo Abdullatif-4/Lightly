@@ -2769,3 +2769,24 @@ html {
     display: none;
   }
 }
+
+/* خانة كتابة الماء في الرئيسية */
+.water-card .day-water-field .pf-input {
+  width: 96px;
+}
+@media(max-width:620px) {
+  .water-card .water-row {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .water-card .water-track {
+    flex: 1 1 100%;
+    order: 5;
+  }
+  .water-card .day-water-field {
+    flex: 1;
+  }
+  .water-card .day-water-field .pf-input {
+    width: 100%;
+  }
+}

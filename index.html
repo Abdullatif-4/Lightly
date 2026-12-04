@@ -7,12 +7,6 @@
   <meta name="description" content="خفيف: تطبيق بسيط لحساب السعرات ومتابعة وجباتك اليومية.">
   <title>خفيف | حاسبة السعرات</title>
   <link rel="stylesheet" href="css/styles.css">
-
-
-  <link rel="manifest" href="./manifest.json">
-  <link rel="icon" type="image/png" href="web/icon-192.png">
-  <meta name="theme-color" content="#ffffff">
-
   <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -25,7 +19,7 @@
     <nav aria-label="القائمة الرئيسية">
       <a class="nav-link active" href="index.html" aria-current="page">الرئيسية</a>
       <a class="nav-link" href="meals.html">وجباتي</a>
-      <a class="nav-link" href="history.html">سجلاتي</a>
+      <a class="nav-link" href="history.html">السجلات</a>
       <a class="nav-link" href="profile.html">بياناتي</a>
     </nav>
 
@@ -132,6 +126,10 @@
           </div>
 
           <button id="water-minus" class="water-cap" type="button" aria-label="إنقاص كوب ماء">−</button>
+          <div class="day-water-field">
+            <input id="water-input" class="pf-input" type="number" min="0" max="20000" step="50" inputmode="numeric" aria-label="كمية الماء بالمل">
+            <em>مل</em>
+          </div>
           <button id="water-plus" class="water-cap" type="button" aria-label="إضافة كوب ماء">＋</button>
         </div>
       </section>

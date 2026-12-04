@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2fafc">
+  <meta name="description" content="خفيف: تطبيق بسيط لحساب السعرات ومتابعة وجباتك اليومية.">
+  <title>خفيف | حاسبة السعرات</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <header id="topbar" class="topbar">
+    <a class="brand" href="index.html" aria-label="خفيف، الرئيسية">
+      <span class="brand-mark">خ</span>
+      <span>خفيف<small>توازن كل يوم</small></span>
+    </a>
+
+    <nav aria-label="القائمة الرئيسية">
+      <a class="nav-link active" href="index.html" aria-current="page">الرئيسية</a>
+      <a class="nav-link" href="meals.html">وجباتي</a>
+      <a class="nav-link" href="history.html">السجلات</a>
+      <a class="nav-link" href="profile.html">بياناتي</a>
+    </nav>
+
+    <div class="topbar-actions">
+      <a class="button button-soft header-history" href="history.html" aria-label="السجلات"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg><span class="label">السجلات</span></a>
+      <button class="button button-primary add-top" type="button" data-open-log>
+        <span aria-hidden="true">＋</span> أضف وجبة
+      </button>
+    </div>
+  </header>
+
+  <main id="main" class="page">
+
+    <!-- الترحيب والتاريخ -->
+    <section class="welcome">
+      <div>
+        <p class="eyebrow">مساحتك للعناية بنفسك</p>
+        <h1>أهلًا فيك 👋</h1>
+        <p class="muted">خطوات بسيطة، وتوازن يناسب يومك.</p>
+      </div>
+      <div class="date-chip">
+        <span class="date-dot"></span>
+        <span id="today-label"></span>
+      </div>
+    </section>
+
+    <!-- ملخص اليوم: السعرات والمغذيات -->
+    <section class="summary-grid" aria-label="ملخص اليوم">
+      <article class="card calorie-card">
+        <div class="card-heading">
+          <div>
+            <span class="eyebrow">السعرات اليوم</span>
+            <h2><span id="remaining">—</span><small> سعرة متبقية</small></h2>
+          </div>
+          <span class="icon-bubble orange" data-icon="flame" aria-hidden="true"></span>
+        </div>
+        <div class="calorie-track"><span id="calorie-bar"></span></div>
+        <div class="scale">
+          <span><b id="eaten">0</b> مستهلكة</span>
+          <span>الهدف <b id="calorie-goal">—</b></span>
+        </div>
+      </article>
+
+      <!-- البروتين والدهون والكارب: ثلاث حاويات جنب بعض -->
+      <div class="macro-grid">
+        <article class="card macro-card">
+          <div class="macro-title">
+            <span class="macro-icon protein-icon" data-icon="protein" aria-hidden="true"></span>
+            <div>
+              <h3>بروتين</h3>
+              <p><b id="protein-eaten">0</b> <span>/ <span id="protein-goal">—</span> غ</span></p>
+            </div>
+          </div>
+          <div class="track"><span id="protein-bar"></span></div>
+          <small>يساعد على بناء العضلات والشعور بالشبع</small>
+        </article>
+
+        <article class="card macro-card">
+          <div class="macro-title">
+            <span class="macro-icon fat-icon" data-icon="fat" aria-hidden="true"></span>
+            <div>
+              <h3>دهون</h3>
+              <p><b id="fat-eaten">0</b> <span>/ <span id="fat-goal">—</span> غ</span></p>
+            </div>
+          </div>
+          <div class="track"><span id="fat-bar"></span></div>
+          <small>جزء مهم من التغذية المتوازنة</small>
+        </article>
+
+        <article class="card macro-card">
+          <div class="macro-title">
+            <span class="macro-icon carb-icon" data-icon="carbs" aria-hidden="true"></span>
+            <div>
+              <h3>كربوهيدرات</h3>
+              <p><b id="carbs-eaten">0</b> <span>/ <span id="carbs-goal">—</span> غ</span></p>
+            </div>
+          </div>
+          <div class="track"><span id="carbs-bar"></span></div>
+          <small>طاقة تساعدك على إكمال يومك</small>
+        </article>
+      </div>
+
+      <!-- حساب الماء -->
+      <section class="card water-card" aria-label="شرب الماء">
+        <div class="water-head">
+          <div>
+            <span class="eyebrow">الماء اليوم</span>
+            <h3><b id="water-drunk">0</b> <small>/ <span id="water-goal">—</span> مل</small></h3>
+          </div>
+          <small id="water-cup-hint" class="water-hint">الكوب ٢٥٠ مل</small>
+        </div>
+
+        <div class="water-row">
+          <span class="water-cap water-drop" aria-hidden="true"></span>
+
+          <div id="water-track" class="water-track" role="progressbar"
+               aria-label="كمية الماء اليوم" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="water-inner">
+              <div id="water-fill" class="water-fill">
+                <span class="water-body"></span>
+                <span class="water-wave"></span>
+              </div>
+            </div>
+          </div>
+
+          <button id="water-minus" class="water-cap" type="button" aria-label="إنقاص كوب ماء">−</button>
+          <div class="day-water-field">
+            <input id="water-input" class="pf-input" type="number" min="0" max="20000" step="50" inputmode="numeric" aria-label="كمية الماء بالمل">
+            <em>مل</em>
+          </div>
+          <button id="water-plus" class="water-cap" type="button" aria-label="إضافة كوب ماء">＋</button>
+        </div>
+      </section>
+    </section>
+
+    <!-- وجبات اليوم -->
+    <section class="content-grid">
+      <article class="card meals-card" id="meals">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">سجل اليوم</p>
+            <h2>وجباتك</h2>
+          </div>
+          <button class="text-button" type="button" data-open-log>＋ أضف وجبة</button>
+        </div>
+
+        <div id="meal-list" class="meal-list"></div>
+
+        <div class="empty-state" id="empty-state">
+          <span class="empty-icon" aria-hidden="true">♧</span>
+          <h3>لسه ما سجلت وجباتك</h3>
+          <p>أضف أول وجبة وابدأ متابعة يومك.</p>
+          <button class="button button-soft" type="button" data-open-log>أضف وجبة</button>
+        </div>
+      </article>
+    </section>
+
+    <footer>خفيف <span>•</span> صحتك رحلة، خذها خطوة بخطوة</footer>
+  </main>
+
+  <!-- نافذة إضافة / تعديل وجبة (موجودة في كل الصفحات ليعمل زر "أضف وجبة" في أي مكان) -->
+  <dialog id="meal-dialog" class="meal-dialog">
+    <form id="meal-form" method="dialog">
+      <div class="dialog-heading">
+        <div>
+          <p id="meal-dialog-eyebrow" class="eyebrow">مكتبة وجباتي</p>
+          <h2 id="meal-dialog-title">إضافة وجبة</h2>
+        </div>
+        <button class="close-button" type="button" aria-label="إغلاق" data-close-meal>×</button>
+      </div>
+
+      <!-- يظهر فقط عند تعديل وجبة قبل تسجيلها -->
+      <p id="editor-note" class="editor-note" hidden>هذه نسخة مستقلة: أي تعديل هنا لا يغيّر الوجبة الأصلية في وجباتي ولا السجلات القديمة.</p>
+
+      <!-- 1) صورة الوجبة -->
+      <div class="photo-field">
+        <input id="meal-photo" type="file" accept="image/*" hidden>
+        <button id="photo-pick" class="photo-pick" type="button" aria-label="اختيار صورة للوجبة">
+          <img id="photo-preview" class="photo-preview" alt="صورة الوجبة" hidden>
+          <span id="photo-placeholder" class="photo-placeholder">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>
+            اختر صورة للوجبة
+          </span>
+        </button>
+        <button id="photo-remove" class="photo-remove" type="button" aria-label="إزالة الصورة" hidden>×</button>
+      </div>
+
+      <!-- 2) اسم الأكلة -->
+      <label>اسم الأكلة
+        <input id="meal-name" type="text" placeholder="مثال: ساندويتش بيض" required maxlength="60">
+      </label>
+
+      <!-- 3) الوصف -->
+      <label>الوصف
+        <textarea id="meal-description" rows="2" maxlength="200" placeholder="اكتب وصفًا بسيطًا للوجبة (اختياري)"></textarea>
+      </label>
+
+      <!-- 4) المكونات -->
+      <div class="field-group">
+        <span class="field-label">المكونات</span>
+
+        <div class="ingredient-field">
+          <div id="selected-ingredients" class="selected-ingredients" hidden></div>
+          <button id="open-ingredient-picker" class="add-ingredient" type="button" aria-expanded="false" aria-controls="ingredient-picker">＋ أضف مكوّن</button>
+        </div>
+
+        <!-- قائمة مكوناتك المحفوظة + إضافة مكوّن جديد -->
+        <div id="ingredient-picker" class="ingredient-picker" hidden>
+          <div id="picker-list" class="picker-list"></div>
+          <p id="picker-empty" class="picker-empty" hidden>ما عندك مكونات محفوظة بعد، أضف أول مكوّن من هنا:</p>
+
+          <button id="new-ingredient-toggle" class="button button-soft" type="button" aria-expanded="false" aria-controls="new-ingredient-form">＋ مكوّن جديد</button>
+
+          <div id="new-ingredient-form" class="new-ingredient" hidden>
+            <!-- يُبنى نموذج المكوّن من app.js (المعيار + وحدات القياس) -->
+            <div class="new-ingredient-actions">
+              <button id="ni-save" class="button button-primary" type="button">حفظ وإضافة للوجبة</button>
+              <button id="ni-cancel" class="button button-soft" type="button">إلغاء</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- القيم الغذائية للوجبة: تُحسب تلقائيًا من المكونات -->
+      <div class="meal-totals" aria-live="polite">
+        <div class="totals-cal"><b id="total-calories">٠</b> <span>سعرة</span></div>
+        <div class="totals-macros">
+          <span class="macro-chip">بروتين <b id="total-protein">٠</b> غ</span>
+          <span class="macro-chip">دهون <b id="total-fat">٠</b> غ</span>
+          <span class="macro-chip">كربوهيدرات <b id="total-carbs">٠</b> غ</span>
+        </div>
+        <small id="totals-note" class="totals-note" hidden>هذه قيم محفوظة سابقًا. أضف مكونات لتُحسب تلقائيًا.</small>
+      </div>
+
+      <button id="meal-submit" class="button button-primary save-profile" type="submit">حفظ الوجبة</button>
+    </form>
+  </dialog>
+
+  <!-- نافذة إضافة وجبة إلى سجل اليوم (من وجباتي أو من سجلات سابقة) -->
+  <dialog id="log-dialog" class="meal-dialog">
+    <form id="log-form" method="dialog">
+      <div class="dialog-heading">
+        <div>
+          <p id="log-dialog-eyebrow" class="eyebrow">سجل اليوم</p>
+          <h2>إضافة وجبة للسجل</h2>
+        </div>
+        <button class="close-button" type="button" aria-label="إغلاق" data-close-log>×</button>
+      </div>
+
+      <!-- مصدر الوجبة -->
+      <div class="tabs log-sources" role="tablist" aria-label="مصدر الوجبة">
+        <button class="tab active" type="button" role="tab" data-source="meals" aria-selected="true">وجباتي</button>
+        <button class="tab" type="button" role="tab" data-source="history" aria-selected="false" tabindex="-1">السجلات السابقة</button>
+      </div>
+
+      <p class="muted">اختر وجبة، وتقدر تعدّلها قبل التسجيل (مكونات وكميات) دون المساس بالأصل.</p>
+
+      <!-- تقويم السجلات السابقة: اختر يومًا لتصفية القائمة -->
+      <div id="log-calendar-box" class="log-calendar-box" hidden>
+        <div id="log-calendar"></div>
+        <div class="log-calendar-foot">
+          <span id="log-day-label">كل الأيام</span>
+          <button id="log-day-clear" class="text-button" type="button" hidden>عرض كل الأيام</button>
+        </div>
+      </div>
+
+      <div id="log-search-box" class="log-search" hidden>
+        <input id="log-search" type="search" placeholder="ابحث بالاسم" aria-label="ابحث بالاسم" autocomplete="off">
+      </div>
+
+      <div id="log-list" class="log-list" hidden></div>
+      <p id="log-no-results" class="picker-empty" hidden>ما لقينا وجبة بهذا الاسم.</p>
+      <p id="log-empty" class="picker-empty" hidden>ما عندك وجبات محفوظة بعد. أنشئ أول وجبة، وبعدها تقدر تضيفها للسجل.</p>
+      <p id="log-history-empty" class="picker-empty" hidden>ما فيه سجلات سابقة بعد. أي وجبة تسجّلها بتظهر هنا لتعيد استخدامها.</p>
+
+      <button id="log-new-meal" class="button button-soft" type="button">＋ وجبة جديدة</button>
+
+      <!-- يظهر بعد اختيار وجبة -->
+      <div id="log-selected" class="log-selected" hidden>
+        <div class="servings-row">
+          <span>عدد الحصص</span>
+          <div class="stepper">
+            <button id="log-servings-minus" class="stepper-btn" type="button" aria-label="إنقاص حصة">−</button>
+            <input id="log-servings" type="number" min="0.5" step="0.5" value="1" inputmode="decimal" aria-label="عدد الحصص">
+            <button id="log-servings-plus" class="stepper-btn" type="button" aria-label="زيادة حصة">＋</button>
+          </div>
+        </div>
+
+        <div class="meal-totals" aria-live="polite">
+          <div class="totals-cal"><b id="log-total-calories">٠</b> <span>سعرة</span></div>
+          <div class="totals-macros">
+            <span class="macro-chip">بروتين <b id="log-total-protein">٠</b> غ</span>
+            <span class="macro-chip">دهون <b id="log-total-fat">٠</b> غ</span>
+            <span class="macro-chip">كربوهيدرات <b id="log-total-carbs">٠</b> غ</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="log-actions">
+        <button id="log-edit-first" class="button button-soft" type="button" disabled>✎ تعديل قبل التسجيل</button>
+        <button id="log-submit" class="button button-primary" type="submit" disabled>أضف للسجل</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- رسالة تنبيه قصيرة -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

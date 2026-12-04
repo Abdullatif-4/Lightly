@@ -922,6 +922,10 @@
     setText('#water-cup-hint', `الكوب ${format(waterCupMl())} مل`);
 
     if (drunk) drunk.textContent = format(waterMl);
+
+    // خانة الكتابة (لا نغيّرها وأنت تكتب فيها)
+    const amountInput = $('#water-input');
+    if (amountInput && document.activeElement !== amountInput) amountInput.value = String(waterMl);
     if (goalEl) goalEl.textContent = format(goal);
     if (track) track.setAttribute('aria-valuenow', String(Math.round(percent)));
     if (minus) minus.disabled = waterMl <= 0;
@@ -3458,6 +3462,16 @@
   // ----- أزرار الماء -----
   $('#water-plus')?.addEventListener('click', () => changeWater(waterCupMl()));
   $('#water-minus')?.addEventListener('click', () => changeWater(-waterCupMl()));
+
+  // تحديد الماء برقم تكتبه (مل). الأزرار ＋ و − القديمة تبقى كما هي
+  $('#water-input')?.addEventListener('input', (event) => {
+    const value = parseFloat(event.target.value);
+    if (!(value >= 0)) return;
+
+    changeWater(Math.min(value, 20000) - waterMl);
+  });
+
+  $('#water-input')?.addEventListener('blur', renderWater);
 
   // ----- نافذة المكوّن (إضافة أو تعديل) -----
   const ingredientBuilder = $('#ingredient-fields') ? buildIngredientForm('ingredient') : null;
