@@ -1249,6 +1249,20 @@
     });
   }
 
+  // بحث بالاسم: يتجاهل التشكيل واختلاف الهمزات والتاء المربوطة
+  const normalizeText = (value) => String(value || '')
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .trim();
+
+  const filterByName = (items, query) => {
+    const q = normalizeText(query);
+    return q ? items.filter((item) => normalizeText(item.name).includes(q)) : items;
+  };
+
   // ----- رسم القوائم حسب طريقة العرض المختارة -----
   function renderLibraryList(container, items, emptyState, buildCard, buildListItem) {
     if (!container) return; // لسنا في صفحة وجباتي
@@ -1261,14 +1275,28 @@
     if (emptyState) emptyState.hidden = items.length > 0;
   }
 
+  function renderSearchableLibrary(list, search, items, emptyState, noResults, buildCard, buildListItem) {
+    const box = $(`#${search}-box`);
+    const query = $(`#${search}`)?.value || '';
+    const matches = filterByName(items, query);
+
+    renderLibraryList($(list), matches, emptyState, buildCard, buildListItem);
+
+    if (emptyState) emptyState.hidden = items.length > 0; // الفارغ فعليًا فقط، لا نتيجة بحث
+    if (box) box.hidden = items.length === 0;
+
+    const message = $(noResults);
+    if (message) message.hidden = items.length === 0 || matches.length > 0;
+  }
+
   function renderMealLibrary() {
-    renderLibraryList($('#library-meal-list'), meals, $('#library-meals-empty'),
-      createMealCard, createMealListItem);
+    renderSearchableLibrary('#library-meal-list', 'meal-search', meals, $('#library-meals-empty'),
+      '#meal-no-results', createMealCard, createMealListItem);
   }
 
   function renderIngredientLibrary() {
-    renderLibraryList($('#ingredient-list'), ingredients, $('#ingredients-empty'),
-      createIngredientCard, createIngredientListItem);
+    renderSearchableLibrary('#ingredient-list', 'ingredient-search', ingredients, $('#ingredients-empty'),
+      '#ingredient-no-results', createIngredientCard, createIngredientListItem);
   }
 
   // أزرار تبديل طريقة العرض
@@ -2771,7 +2799,15 @@
     list.hidden = !hasAny;
     if (empty) empty.hidden = hasAny;
 
-    list.replaceChildren(...ingredients.map((ingredient) => {
+    const matches = filterByName(ingredients, $('#picker-search')?.value);
+
+    const searchBox = $('#picker-search-box');
+    if (searchBox) searchBox.hidden = !hasAny;
+
+    const noResults = $('#picker-no-results');
+    if (noResults) noResults.hidden = !hasAny || matches.length > 0;
+
+    list.replaceChildren(...matches.map((ingredient) => {
       const chosen = mealIngredients.some((item) => item.id === ingredient.id);
 
       const button = document.createElement('button');
@@ -2806,6 +2842,8 @@
     $('#open-ingredient-picker')?.setAttribute('aria-expanded', String(open));
 
     if (open) {
+      const search = $('#picker-search');
+      if (search) search.value = '';
       renderPicker();
     } else {
       setNewIngredientOpen(false);
@@ -3411,10 +3449,15 @@
   closeOnOutsideClick(logDialog);
 
   $('#log-search')?.addEventListener('input', renderLogPicker);
+
+  // البحث في وجباتي ومكوناتها وفي قائمة مكونات نافذة الوجبة
+  $('#meal-search')?.addEventListener('input', renderMealLibrary);
+  $('#ingredient-search')?.addEventListener('input', renderIngredientLibrary);
+  $('#picker-search')?.addEventListener('input', renderPicker);
   $('#log-servings')?.addEventListener('input', renderLogPreview);
 
   const changeServings = (delta) => {
-    const next = Math.max(0.5, Math.round((logServings() + delta) * 2) / 2);
+    const next = Math.max(0.1, Math.round((logServings() + delta) * 100) / 100);
     $('#log-servings').value = String(next);
     renderLogPreview();
   };

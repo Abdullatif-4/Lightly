@@ -29,16 +29,20 @@
       <span>خفيف<small>توازن كل يوم</small></span>
     </a>
 
-    <nav aria-label="القائمة الرئيسية">
+    <nav id="main-nav" aria-label="القائمة الرئيسية">
       <a class="nav-link" href="index.html">الرئيسية</a>
       <a class="nav-link" href="meals.html">وجباتي</a>
       <a class="nav-link active" href="history.html" aria-current="page">سجلاتي</a>
       <a class="nav-link" href="profile.html">بياناتي</a>
     </nav>
 
-    <button class="button button-primary add-top" type="button" data-open-log>
-      <span aria-hidden="true">＋</span> أضف وجبة
-    </button>
+    <div class="topbar-actions">
+      <a class="button button-soft header-history" href="history.html" aria-label="السجلات"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg><span class="label">السجلات</span></a>
+      <button class="button button-primary add-top" type="button" data-open-log>
+        <span aria-hidden="true">＋</span> أضف وجبة
+      </button>
+      <button class="menu-toggle" type="button" aria-label="القائمة" aria-expanded="false" aria-controls="main-nav"><span></span><span></span><span></span></button>
+    </div>
   </header>
 
   <main id="main" class="page">
@@ -193,7 +197,11 @@
 
         <!-- قائمة مكوناتك المحفوظة + إضافة مكوّن جديد -->
         <div id="ingredient-picker" class="ingredient-picker" hidden>
-          <div id="picker-list" class="picker-list"></div>
+          <div id="picker-search-box" class="search-box" hidden>
+          <input id="picker-search" type="search" placeholder="ابحث في المكونات" aria-label="ابحث في المكونات" autocomplete="off">
+        </div>
+        <div id="picker-list" class="picker-list"></div>
+          <p id="picker-no-results" class="picker-empty" hidden>ما لقينا مكوّن بهذا الاسم.</p>
           <p id="picker-empty" class="picker-empty" hidden>ما عندك مكونات محفوظة بعد، أضف أول مكوّن من هنا:</p>
 
           <button id="new-ingredient-toggle" class="button button-soft" type="button" aria-expanded="false" aria-controls="new-ingredient-form">＋ مكوّن جديد</button>
@@ -268,7 +276,7 @@
           <span>عدد الحصص</span>
           <div class="stepper">
             <button id="log-servings-minus" class="stepper-btn" type="button" aria-label="إنقاص حصة">−</button>
-            <input id="log-servings" type="number" min="0.5" step="0.5" value="1" inputmode="decimal" aria-label="عدد الحصص">
+            <input id="log-servings" type="number" min="0" step="any" value="1" inputmode="decimal" aria-label="عدد الحصص">
             <button id="log-servings-plus" class="stepper-btn" type="button" aria-label="زيادة حصة">＋</button>
           </div>
         </div>

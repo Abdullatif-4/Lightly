@@ -29,7 +29,7 @@
       <span>خفيف<small>توازن كل يوم</small></span>
     </a>
 
-    <nav aria-label="القائمة الرئيسية">
+    <nav id="main-nav" aria-label="القائمة الرئيسية">
       <a class="nav-link" href="index.html">الرئيسية</a>
       <a class="nav-link active" href="meals.html" aria-current="page">وجباتي</a>
       <a class="nav-link" href="history.html">سجلاتي</a>
@@ -41,6 +41,7 @@
       <button class="button button-primary add-top" type="button" data-open-log>
         <span aria-hidden="true">＋</span> أضف وجبة
       </button>
+      <button class="menu-toggle" type="button" aria-label="القائمة" aria-expanded="false" aria-controls="main-nav"><span></span><span></span><span></span></button>
     </div>
   </header>
 
@@ -88,7 +89,11 @@
         <p class="muted">اجمع وجباتك المفضلة واحفظ مكوناتها وقيمها الغذائية.</p>
 
         <!-- تُملأ تلقائيًا من المخزن (IndexedDB) -->
+        <div id="meal-search-box" class="search-box" hidden>
+          <input id="meal-search" type="search" placeholder="ابحث في وجباتك" aria-label="ابحث في وجباتك" autocomplete="off">
+        </div>
         <div id="library-meal-list" class="library-grid"></div>
+        <p id="meal-no-results" class="picker-empty" hidden>ما لقينا وجبة بهذا الاسم.</p>
 
         <div class="empty-state" id="library-meals-empty">
           <span class="empty-icon" aria-hidden="true">♨</span>
@@ -114,7 +119,11 @@
         <p class="muted">احفظ المكونات الغذائية التي تستخدمها مع قيمها الغذائية.</p>
 
         <!-- تُملأ تلقائيًا من المخزن (IndexedDB) -->
+        <div id="ingredient-search-box" class="search-box" hidden>
+          <input id="ingredient-search" type="search" placeholder="ابحث في مكوناتك" aria-label="ابحث في مكوناتك" autocomplete="off">
+        </div>
         <div id="ingredient-list" class="library-grid"></div>
+        <p id="ingredient-no-results" class="picker-empty" hidden>ما لقينا مكوّن بهذا الاسم.</p>
 
         <div class="empty-state" id="ingredients-empty">
           <span class="empty-icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21v-8"/><path d="M12 13c0-4-3-6.5-7-6.5 0 4 2.5 6.5 7 6.5z"/><path d="M12 11c0-3.5 2.6-6 7-6 0 3.8-2.6 6-7 6z"/></svg></span>
@@ -176,7 +185,11 @@
 
         <!-- قائمة مكوناتك المحفوظة + إضافة مكوّن جديد -->
         <div id="ingredient-picker" class="ingredient-picker" hidden>
-          <div id="picker-list" class="picker-list"></div>
+          <div id="picker-search-box" class="search-box" hidden>
+          <input id="picker-search" type="search" placeholder="ابحث في المكونات" aria-label="ابحث في المكونات" autocomplete="off">
+        </div>
+        <div id="picker-list" class="picker-list"></div>
+          <p id="picker-no-results" class="picker-empty" hidden>ما لقينا مكوّن بهذا الاسم.</p>
           <p id="picker-empty" class="picker-empty" hidden>ما عندك مكونات محفوظة بعد، أضف أول مكوّن من هنا:</p>
 
           <button id="new-ingredient-toggle" class="button button-soft" type="button" aria-expanded="false" aria-controls="new-ingredient-form">＋ مكوّن جديد</button>
@@ -251,7 +264,7 @@
           <span>عدد الحصص</span>
           <div class="stepper">
             <button id="log-servings-minus" class="stepper-btn" type="button" aria-label="إنقاص حصة">−</button>
-            <input id="log-servings" type="number" min="0.5" step="0.5" value="1" inputmode="decimal" aria-label="عدد الحصص">
+            <input id="log-servings" type="number" min="0" step="any" value="1" inputmode="decimal" aria-label="عدد الحصص">
             <button id="log-servings-plus" class="stepper-btn" type="button" aria-label="زيادة حصة">＋</button>
           </div>
         </div>

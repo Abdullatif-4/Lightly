@@ -223,7 +223,11 @@
 
         <!-- قائمة مكوناتك المحفوظة + إضافة مكوّن جديد -->
         <div id="ingredient-picker" class="ingredient-picker" hidden>
-          <div id="picker-list" class="picker-list"></div>
+          <div id="picker-search-box" class="search-box" hidden>
+          <input id="picker-search" type="search" placeholder="ابحث في المكونات" aria-label="ابحث في المكونات" autocomplete="off">
+        </div>
+        <div id="picker-list" class="picker-list"></div>
+          <p id="picker-no-results" class="picker-empty" hidden>ما لقينا مكوّن بهذا الاسم.</p>
           <p id="picker-empty" class="picker-empty" hidden>ما عندك مكونات محفوظة بعد، أضف أول مكوّن من هنا:</p>
 
           <button id="new-ingredient-toggle" class="button button-soft" type="button" aria-expanded="false" aria-controls="new-ingredient-form">＋ مكوّن جديد</button>
@@ -298,7 +302,7 @@
           <span>عدد الحصص</span>
           <div class="stepper">
             <button id="log-servings-minus" class="stepper-btn" type="button" aria-label="إنقاص حصة">−</button>
-            <input id="log-servings" type="number" min="0.5" step="0.5" value="1" inputmode="decimal" aria-label="عدد الحصص">
+            <input id="log-servings" type="number" min="0" step="any" value="1" inputmode="decimal" aria-label="عدد الحصص">
             <button id="log-servings-plus" class="stepper-btn" type="button" aria-label="زيادة حصة">＋</button>
           </div>
         </div>
