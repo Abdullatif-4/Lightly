@@ -2790,3 +2790,165 @@ html {
     width: 100%;
   }
 }
+
+/* ==========================================================
+   الجوال: قائمة برجر + أحجام لمس وخطوط مناسبة
+   ========================================================== */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+.menu-toggle {
+  display: none;
+}
+@media(max-width:620px) {
+  /* زر البرجر */
+  .menu-toggle {
+    display: grid;
+    place-content: center;
+    gap: 4px;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+    cursor: pointer;
+  }
+  .menu-toggle span {
+    display: block;
+    width: 18px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--ink);
+    transition: transform .2s, opacity .2s;
+  }
+  .menu-toggle[aria-expanded="true"] span:nth-child(1) {
+    transform: translateY(6px) rotate(45deg);
+  }
+  .menu-toggle[aria-expanded="true"] span:nth-child(2) {
+    opacity: 0;
+  }
+  .menu-toggle[aria-expanded="true"] span:nth-child(3) {
+    transform: translateY(-6px) rotate(-45deg);
+  }
+
+  /* القائمة تنزل تحت الهيدر بروابط كبيرة */
+  .topbar nav {
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    display: none;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 16px 14px;
+    border-bottom: 1px solid #edf0eb;
+    background: #fff;
+    box-shadow: 0 14px 28px #1f2a2414;
+  }
+  .topbar nav.open {
+    display: flex;
+  }
+  .topbar nav .nav-link,
+  .topbar nav .nav-link[href="history.html"] {
+    display: block;
+    padding: 14px 12px;
+    border-radius: 12px;
+    font-size: 15px;
+  }
+  .topbar nav .nav-link.active {
+    background: #e8f6f9;
+  }
+  .topbar nav .nav-link.active:after {
+    display: none;
+  }
+  .topbar-actions {
+    gap: 6px;
+  }
+  .add-top,
+  .header-history {
+    min-height: 42px;
+    font-size: 12px;
+  }
+
+  /* حقول الإدخال ١٦ بكسل: يمنع تكبير الصفحة تلقائيًا في iPhone عند الكتابة */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  /* الرقم الكبير (السعرات والماء) يبقى كبيرًا */
+  .cal-field {
+    font-size: 24px !important;
+  }
+
+  /* أهداف اللمس: ٤٠ بكسل فأكثر */
+  .button,
+  .tab,
+  .unit-btn {
+    min-height: 44px;
+  }
+  .stepper-btn,
+  .water-cap,
+  .cal-nav,
+  .view-btn,
+  .close-button {
+    min-width: 42px;
+    min-height: 42px;
+  }
+  .edit-meal,
+  .delete-meal,
+  .ing-remove {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .unit-chip,
+  .item-log {
+    min-height: 38px;
+    padding: 8px 14px;
+  }
+  .water-card .water-track,
+  .day-water .water-track {
+    height: 42px;
+  }
+  .text-button {
+    min-height: 40px;
+    padding: 0 6px;
+  }
+
+  /* نصوص صغيرة جدًا تُكبَّر لتُقرأ بسهولة */
+  .eyebrow,
+  .fine-print,
+  .item-dates,
+  .list-dates,
+  .cal-hint,
+  .water-hint,
+  .ing-preview,
+  .age-display,
+  .macro-note,
+  .editor-note,
+  .totals-note,
+  .ing-main small,
+  .macro-row-title small,
+  .log-item-text small,
+  .day-water-head small,
+  .meal-info small,
+  .meal-kcal small,
+  .chip,
+  .tag,
+  .eq-chip,
+  .macro-chip,
+  .unit-chip,
+  .day-chip,
+  .save-status,
+  footer {
+    font-size: 12px !important;
+  }
+}
+
+/* زر إضافة الماء المكتوب */
+.water-add-btn {
+  flex: none;
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 12px;
+}

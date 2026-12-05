@@ -922,10 +922,6 @@
     setText('#water-cup-hint', `الكوب ${format(waterCupMl())} مل`);
 
     if (drunk) drunk.textContent = format(waterMl);
-
-    // خانة الكتابة (لا نغيّرها وأنت تكتب فيها)
-    const amountInput = $('#water-input');
-    if (amountInput && document.activeElement !== amountInput) amountInput.value = String(waterMl);
     if (goalEl) goalEl.textContent = format(goal);
     if (track) track.setAttribute('aria-valuenow', String(Math.round(percent)));
     if (minus) minus.disabled = waterMl <= 0;
@@ -3463,15 +3459,33 @@
   $('#water-plus')?.addEventListener('click', () => changeWater(waterCupMl()));
   $('#water-minus')?.addEventListener('click', () => changeWater(-waterCupMl()));
 
-  // تحديد الماء برقم تكتبه (مل). الأزرار ＋ و − القديمة تبقى كما هي
-  $('#water-input')?.addEventListener('input', (event) => {
-    const value = parseFloat(event.target.value);
-    if (!(value >= 0)) return;
+  // إضافة كمية تكتبها (مل) على ما سجّلته: ١٠٠ ثم كتبت ٣٠ وضغطت إضافة = ١٣٠
+  // الأزرار ＋ و − (كوب) تبقى كما هي
+  function addTypedWater() {
+    const input = $('#water-input');
+    const value = parseFloat(input.value);
 
-    changeWater(Math.min(value, 20000) - waterMl);
+    if (!(value > 0)) {
+      toast('اكتب كمية الماء بالمل ثم اضغط إضافة');
+      input.focus();
+      return;
+    }
+
+    const amount = Math.min(value, 20000);
+
+    input.value = '';
+    toast(`أُضيف ${format(amount)} مل`);
+    changeWater(amount);
+  }
+
+  $('#water-add')?.addEventListener('click', addTypedWater);
+
+  $('#water-input')?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      addTypedWater();
+    }
   });
-
-  $('#water-input')?.addEventListener('blur', renderWater);
 
   // ----- نافذة المكوّن (إضافة أو تعديل) -----
   const ingredientBuilder = $('#ingredient-fields') ? buildIngredientForm('ingredient') : null;
@@ -3612,4 +3626,20 @@
       tabs.some((tab) => tab.dataset.tab === fromHash) ? fromHash : tabs[0].dataset.tab
     );
   }
+  // قائمة الجوال (برجر): تفتح وتغلق بالزر، وتغلق بالضغط خارجها أو Escape
+  const menuToggle = $('.menu-toggle');
+  const mainNav = $('#main-nav');
+
+  if (menuToggle && mainNav) {
+    const setMenu = (open) => {
+      mainNav.classList.toggle('open', open);
+      menuToggle.setAttribute('aria-expanded', String(open));
+    };
+
+    menuToggle.addEventListener('click', () => setMenu(!mainNav.classList.contains('open')));
+    document.addEventListener('click', (event) => { if (!event.target.closest('.topbar')) setMenu(false); });
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') setMenu(false); });
+    window.matchMedia('(min-width: 621px)').addEventListener('change', (event) => { if (event.matches) setMenu(false); });
+  }
+
 })();

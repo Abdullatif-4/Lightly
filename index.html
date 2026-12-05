@@ -29,7 +29,7 @@
       <span>خفيف<small>توازن كل يوم</small></span>
     </a>
 
-    <nav aria-label="القائمة الرئيسية">
+    <nav id="main-nav" aria-label="القائمة الرئيسية">
       <a class="nav-link active" href="index.html" aria-current="page">الرئيسية</a>
       <a class="nav-link" href="meals.html">وجباتي</a>
       <a class="nav-link" href="history.html">السجلات</a>
@@ -41,6 +41,7 @@
       <button class="button button-primary add-top" type="button" data-open-log>
         <span aria-hidden="true">＋</span> أضف وجبة
       </button>
+      <button class="menu-toggle" type="button" aria-label="القائمة" aria-expanded="false" aria-controls="main-nav"><span></span><span></span><span></span></button>
     </div>
   </header>
 
@@ -140,9 +141,10 @@
 
           <button id="water-minus" class="water-cap" type="button" aria-label="إنقاص كوب ماء">−</button>
           <div class="day-water-field">
-            <input id="water-input" class="pf-input" type="number" min="0" max="20000" step="50" inputmode="numeric" aria-label="كمية الماء بالمل">
+            <input id="water-input" class="pf-input" type="number" min="0" max="20000" step="1" inputmode="numeric" placeholder="٠" aria-label="كمية الماء بالمل للإضافة">
             <em>مل</em>
           </div>
+          <button id="water-add" class="button button-primary water-add-btn" type="button">إضافة</button>
           <button id="water-plus" class="water-cap" type="button" aria-label="إضافة كوب ماء">＋</button>
         </div>
       </section>
